@@ -284,9 +284,9 @@
       const tX = -dy, tY = dx, relt = (VBx - VAx) * tX + (VBy - VAy) * tY, jt = clamp(-relt / inv, -0.3 * j, 0.3 * j);
       const nAx = VAx - (j * dx + jt * tX) / ma, nAy = VAy - (j * dy + jt * tY) / ma, nBx = VBx + (j * dx + jt * tX) / mb, nBy = VBy + (j * dy + jt * tY) / mb;
       A.vx = ca * nAx + sa * nAy; A.vy = -sa * nAx + ca * nAy; Bk.vx = cb * nBx + sb * nBy; Bk.vy = -sb * nBx + cb * nBy;
-      A.r -= (oa * (-sa * dx + ca * dy) * j * 0.12) / A.kp.Iz; Bk.r += (ob * (-sb * dx + cb * dy) * j * 0.12) / Bk.kp.Iz;
+      A.r -= (oa * (-sa * dx + ca * dy) * j * 0.08) / A.kp.Iz; Bk.r += (ob * (-sb * dx + cb * dy) * j * 0.08) / Bk.kp.Iz;
       const side = Math.abs(-sa * dx + ca * dy);
-      A.slide = Math.min(1.2, (A.slide || 0) + Math.min(0.3, -rel * 0.05 * side)); Bk.slide = Math.min(1.2, (Bk.slide || 0) + Math.min(0.3, -rel * 0.05 * Math.abs(-sb * dx + cb * dy)));
+      const hard = Math.max(0, -rel - 1.5) * 0.05; A.slide = Math.min(1.2, (A.slide || 0) + Math.min(0.3, hard * side)); Bk.slide = Math.min(1.2, (Bk.slide || 0) + Math.min(0.3, hard * Math.abs(-sb * dx + cb * dy)));
       A.wallT = Bk.wallT = 0.1;
       A.bump = Math.max(A.bump, -rel); Bk.bump = Math.max(Bk.bump, -rel);
     }
@@ -353,12 +353,23 @@
     for (const o of others) { if (o === k) continue; const ds = signedGap(k, o, L);
       if (ds > 0 && ds < 14 && ds < gapA) { gapA = ds; ahead = o; }
       if (ds < 0 && ds > -6 && -ds < gapB) { gapB = -ds; behind = o; } }
-    let aLat = 0, aSpd = 0, alongside = false;
+    let aLat = 0, aSpd = 0, alongside = false, yieldTo = null, squeezed = false;
     if (ahead) { aLat = project(line, ahead.x, ahead.y, p.i, 2, 18).lat; aSpd = Math.hypot(ahead.vx, ahead.vy); }
-    for (const o of others) { if (o === k) continue; const ds = signedGap(k, o, L); if (Math.abs(ds) < 2.2) { const ol = project(line, o.x, o.y, p.i, 4, 4).lat; if (Math.abs(ol - myLat) < 2.2) { alongside = true; ai.offTarget = myLat + Math.sign(myLat - ol || 1) * 0.5; } } }
     // curvature sign a little ahead tells which side is the inside of the next corner
     let ksum = 0; for (let q = 4; q < 22; q += 3) ksum += line.k ? line.k[wrap(p.i + q, N)] : 0;
     const inside = Math.sign(ksum) || 1;
+    const roomAt = (off) => { const j2 = wrap(p.i + 3, N); return tr.field ? sdf(tr.field, line.x[j2] + line.nx[j2] * off, line.y[j2] + line.ny[j2] * off) : 2; };
+    // Racing room: a kart overlapping us lengthwise (nose to tail, |ds| < 2.4 m) owns its lane. Keep 1.6 m between centres,
+    // never steer toward it, and if our lane runs out against the wall, lift and tuck in behind instead of leaning on it.
+    const roll = ai.formation && ai.roll; // rolling start: the game assigns lanes, so only the speed part of this applies
+    for (const o of others) { if (o === k || (roll && ai.roll.lead)) continue; const ds = signedGap(k, o, L); if (Math.abs(ds) > 2.4) continue;
+      const ol = project(line, o.x, o.y, p.i, 4, 4).lat, dl = myLat - ol; if (Math.abs(dl) > 2.3) continue;
+      let sd = Math.sign(dl); if (Math.abs(dl) < 0.35) sd = roomAt(ol + 1.6) >= roomAt(ol - 1.6) ? 1 : -1;
+      const want = ol + sd * 1.65; if (roll) { if (ds > 0.1 && Math.abs(dl) < 1.4) yieldTo = o; continue; } alongside = true;
+      ai.offTarget = sd > 0 ? Math.max(ai.offTarget, want) : Math.min(ai.offTarget, want);
+      if (sd > 0 ? ai.offset < want : ai.offset > want) ai.offset += clamp(want - ai.offset, -2.2 * dt, 2.2 * dt); // move away now, not at the usual slew
+      if (roomAt(want) < 0.8 || (ds > -0.6 && sd !== inside && ksum !== 0 && Math.abs(ksum) > 0.04)) { if ((ds > 0.1 || (roomAt(want) < 0.8 && ds > -0.8)) && (!yieldTo || ds > signedGap(k, yieldTo, L))) yieldTo = o; }
+      if (roomAt(want) < 0.8) squeezed = true; }
     const myTarget = Math.min(prof.v[p.i], prof.v[wrap(p.i + 6, N)]) * ai.pace;
     ai.passT -= dt;
     if (!alongside && !ai.formation) {
@@ -372,18 +383,22 @@
           ai.passSide = bestScore > 0.7 ? bestS : 0; ai.passT = 1.5;
         }
         if (ai.passSide) ai.offTarget = aLat + ai.passSide * 1.9;
-      } else if (behind && gapB < 4 && ai.aggr > 0.55) {
+      } else if (behind && gapB > 2.6 && gapB < 4 && ai.aggr > 0.55) {
         const bl = project(line, behind.x, behind.y, p.i, 6, 4).lat;
         ai.offTarget = Math.abs(bl) > 0.5 && Math.sign(bl) === inside ? inside * 0.7 : ai.offTarget * Math.pow(0.5, dt); // cover the inside once
       } else { ai.passSide = 0; ai.offTarget *= Math.pow(0.45, dt); }
     }
-    ai.offset += clamp(ai.offTarget + ai.wander - ai.offset, -1.4 * dt, 1.4 * dt);
+    if (!roll && behind && gapB < 4.5) { const bl = project(line, behind.x, behind.y, p.i, 6, 4).lat; // a kart tucked in behind: don't chop across its nose
+      if (Math.abs(bl - myLat) < 2.3 && Math.abs(bl - myLat) > 0.6 && (ai.offTarget - myLat) * (bl - myLat) > 0) ai.offTarget = myLat; }
+    const wantOff = alongside ? ai.offTarget : ai.offTarget + ai.wander;
+    ai.offset += clamp(wantOff - ai.offset, -1.4 * dt, 1.4 * dt);
     // Pure pursuit to a point on the (offset) racing line; shrink the offset if it would put the target near a wall.
     const Ld = 2.0 + 0.2 * spd; let j = p.i, acc = (1 - p.t) * (line.s[p.i + 1] - line.s[p.i]);
     while (acc < Ld) { j = wrap(j + 1, N); acc += line.s[j + 1] - line.s[j]; }
     let off = ai.offset, gx = line.x[j] + line.nx[j] * off, gy = line.y[j] + line.ny[j] * off;
-    for (let t = 0; t < 4 && tr.field && sdf(tr.field, gx, gy) < 0.85; t++) { off *= 0.6; gx = line.x[j] + line.nx[j] * off; gy = line.y[j] + line.ny[j] * off; }
-    if (tr.field && sdf(tr.field, gx, gy) < 0.85) { gx = line.x[j]; gy = line.y[j]; ai.offset *= 0.5; }
+    for (let t = 0; t < 4 && !alongside && tr.field && sdf(tr.field, gx, gy) < 0.85; t++) { off *= 0.6; gx = line.x[j] + line.nx[j] * off; gy = line.y[j] + line.ny[j] * off; }
+    if (!alongside && tr.field && sdf(tr.field, gx, gy) < 0.85) { gx = line.x[j]; gy = line.y[j]; ai.offset *= 0.5; }
+    else if (alongside && tr.field) { for (let t = 0; t < 6 && sdf(tr.field, gx, gy) < 0.65; t++) { off *= 0.8; gx = line.x[j] + line.nx[j] * off; gy = line.y[j] + line.ny[j] * off; } }
     gx -= k.x; gy -= k.y; const c = Math.cos(k.psi), s = Math.sin(k.psi);
     const lx = c * gx + s * gy, ly = -s * gx + c * gy, alpha = Math.atan2(ly, lx);
     ai.sNoise += ((rnd() * 2 - 1) * (1 - ai.cons) * 0.12 - ai.sNoise) * Math.min(1, 3 * dt);
@@ -394,8 +409,13 @@
     const look = wrap(p.i + Math.round(1 + spd * 0.12), N);
     let vt = Math.min(prof.v[p.i], prof.v[look]) * ai.pace * (1 - 0.025 * Math.min(1.5, Math.abs(ai.offset)));
     if (vt < k.vx) vt *= ai.errMul;
-    if (ahead && gapA < 3.2 && Math.abs(aLat - myLat) < 1.3) vt = Math.min(vt, aSpd * (0.96 + 0.05 * ai.aggr)); // don't punt the kart ahead (much)
-    if (ai.formation) { vt = Math.min(vt, prof.v[p.i] * 0.5); if (ahead && gapA < 7) vt = Math.min(vt, aSpd * (gapA < 4.5 ? 0.6 : 0.95)); ai.offTarget = 0; }
+    if (ahead && Math.abs(aLat - ai.offset) < 1.45 && Math.abs(aLat - myLat) < 1.6) { // in line with the kart ahead: keep a gap that closes smoothly
+      const gap = gapA - 2.4, close = k.vx - aSpd;
+      vt = Math.min(vt, aSpd + clamp(gap * 1.3, -3, 7) - (close > 0 && gap < close * 0.7 ? close * 0.6 : 0));
+      if (aSpd < 1.5) vt = Math.max(vt, 1.3); } // kart ahead stopped/stuck: creep on and nudge past rather than queue
+    if (yieldTo) vt = Math.min(vt, Math.max(2.5, Math.hypot(yieldTo.vx, yieldTo.vy) - (squeezed ? 1.4 : 0.7)));
+    if (ai.formation && ai.roll) { vt = Math.min(prof.v[p.i] * 0.62, ai.roll.v); if (!ai.roll.lead && ahead && gapA < 2.6 && Math.abs(aLat - myLat) < 1.3) vt = Math.min(vt, aSpd * 0.85); if (yieldTo && !ai.roll.lead) vt = Math.min(vt, Math.hypot(yieldTo.vx, yieldTo.vy) - 0.5); ai.offTarget = ai.roll.off; ai.wander = 0; }
+    else if (ai.formation) { vt = Math.min(vt, prof.v[p.i] * 0.5); if (ahead && gapA < 7) vt = Math.min(vt, aSpd * (gapA < 4.5 ? 0.6 : 0.95)); ai.offTarget = 0; }
     const err = vt - k.vx;
     if ((k.slide || 0) > 0.3) { k.throttle = 0; k.brake = 0; return; }
     if (err > 0) { k.throttle = clamp(0.35 + err * 0.9, 0, 1); k.brake = 0; }

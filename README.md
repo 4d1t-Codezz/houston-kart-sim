@@ -44,7 +44,7 @@ A gamepad works too: right trigger throttle, left trigger brake, left stick stee
 ## Sessions
 
 - **Practice:** you start in the pit lane (13 mph limiter). Drive out, set laps, then pull back into the pit lane and stop in a box to end the session and see your lap list.
-- **Race:** the field leaves the pits one by one for a formation lap. Follow it round and stop in your highlighted grid box; the lights go when everyone is in place. After the flag, do a cool-down lap and stop in the pits for the results. **Reverse grid** puts the fastest drivers at the back.
+- **Race:** the field leaves the pits one by one for a rolling start. Follow it round single file, pair up two by two on the last straight (a blue marker on the track shows your slot), and the race goes green as the pole kart crosses the line. The AI drivers race you hard but leave room: they hold their lane side by side, back off rather than punt you, and give way when there is no space. After the flag, do a cool-down lap and stop in the pits for the results. **Reverse grid** puts the fastest drivers at the back.
 - **Garage:** pick your kart colour, accent, livery (carbon, gloss, split, stealth), number, helmet colours and design, and suit colour.
 - **Night race:** the hall lights go down and every barrier lights up as an animated LED display.
 

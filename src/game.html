@@ -198,7 +198,7 @@ details ul{padding-left:18px;margin:8px 0} kbd{font:600 12px var(--mono);backgro
         <li>Quick, light steering. Full lock eases off as speed rises, so holding a turn at speed stays predictable.</li>
         <li>Strong brakes (about 1.2&nbsp;g in a straight line). Lifting off gives mild regen, enough for quick kinks.</li>
         <li>Hold brake at a standstill to reverse, up to about 12&nbsp;mph. Press throttle to stop and go forward again.</li>
-        <li>Sessions start in the pit lane (13&nbsp;mph limiter). Races begin with a formation lap: follow the field round and stop in your grid box. When you're done, drive back into the pit lane and stop to end the session.</li>
+        <li>Sessions start in the pit lane (13&nbsp;mph limiter). Races use a rolling start: follow the field round single file, pair up two by two on the last straight (the blue marker shows your slot), and the race goes green when the pole kart crosses the line. When you're done, drive back into the pit lane and stop to end the session.</li>
         <li>Kart contact: bumpers shove and scrub speed and can push you wide; a hard side hit can unsettle the rear.</li>
       </ul>
     </details>
@@ -628,11 +628,25 @@ const KM=(()=>{const gltf=window.__KARTGLTF;if(!gltf)return null;const sc=gltf.s
   for(const p of driver)vcol(p.geo,(x,y,z)=>z>.47&&y<.34?[0,1,0]:[1,0,0]);
   // helmet: channel 0 = paint, 1 = visor, 2 = accent stripe
   for(const p of helmet)vcol(p.geo,(x,y,z,nx,ny,nz)=>nz>.45&&y>hc.y-.06&&y<hc.y+.045?[0,1,0]:Math.abs(x-hc.x)<.028&&y>hc.y+.02?[0,0,1]:[1,0,0]);
+  const gl=[];for(const p of gloves){const P=p.geo.attributes.position;for(let i=0;i<P.count;i++)gl.push([P.getX(i),P.getY(i),P.getZ(i)])}
+  const hc2=[1,-1].map(sg=>{const q=gl.filter(v=>v[0]*sg>0);const n=q.length||1;return q.reduce((a,v)=>[a[0]+v[0]/n,a[1]+v[1]/n,a[2]+v[2]/n],[0,0,0])});
+  const ss=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+  const dH=(x,y,z)=>hc2.map(h=>Math.hypot(x-h[0],y-h[1],z-h[2]));
+  const wts=(geo,fa,fb,gr)=>{const P=geo.attributes.position,n=P.count,A=new Float32Array(n),Bw=new Float32Array(n),Hs=new Float32Array(n),G=new Float32Array(n).fill(gr);for(let i=0;i<n;i++){const x=P.getX(i),y=P.getY(i),z=P.getZ(i),d=dH(x,y,z);A[i]=fa(x,y,z,Math.min(d[0],d[1]));Bw[i]=fb(x,y,z);Hs[i]=d[0]<d[1]?1:0}
+    for(const[k,v]of[['aw',A],['bw',Bw],['hs',Hs],['gr',G]])geo.setAttribute(k,new THREE.BufferAttribute(v,1))};
+  for(const p of driver)wts(p.geo,(x,y,z,d)=>y>.33?1-ss(.03,.3,d):0,(x,y,z)=>ss(.3,.52,y),0);
+  for(const p of gloves)wts(p.geo,()=>1,()=>0,1);for(const p of helmet)wts(p.geo,()=>0,()=>1,0);
   let suitN=null;{const m=(driver[0]||{}).mat;if(m&&m.map){suitN=m.map.clone();suitN.encoding=THREE.LinearEncoding;suitN.needsUpdate=true}}
   const axis=new THREE.Vector3(0,wc.y-.16,wc.z-.62).normalize(),swq=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),axis),rot=new THREE.Matrix4().makeRotationFromQuaternion(swq.clone().invert());
   for(const p of wheel)p.geo.applyMatrix4(rot);
-  return{suitN,statics,tyres,spL,spR,wc,axis,swq,wheel,driver,helmet,gloves,eye:{x:hc.z+.06,y:hc.y+.01}}})();
+  return{hc2,suitN,statics,tyres,spL,spR,wc,axis,swq,wheel,driver,helmet,gloves,eye:{x:hc.z+.06,y:hc.y+.01}}})();
 if(KM){HC_EYE.x=KM.eye.x;HC_EYE.y=KM.eye.y}
+const _hv=new THREE.Vector3();function handD(h,t,out){_hv.set(h[0],h[1],h[2]).sub(KM.wc).applyAxisAngle(KM.axis,t).add(KM.wc);return out.set(_hv.x-h[0],_hv.y-h[1],_hv.z-h[2])}
+function poseMat(m,U){const prev=m.onBeforeCompile;m.onBeforeCompile=(sh,rd)=>{if(prev)prev(sh,rd);Object.assign(sh.uniforms,U);
+  sh.vertexShader='attribute float aw;attribute float bw;attribute float hs;attribute float gr;uniform float uSteer;uniform float uLean;uniform vec3 uC;uniform vec3 uAx;uniform vec3 uP;uniform vec3 uD0;uniform vec3 uD1;\nvec3 rotA(vec3 v,vec3 a,float t){return v*cos(t)+cross(a,v)*sin(t)+a*dot(a,v)*(1.-cos(t));}\n'+sh.vertexShader
+    .replace('#include <beginnormal_vertex>','vec3 objectNormal=rotA(rotA(vec3(normal),uAx,uSteer*gr),vec3(0.,0.,1.),uLean*bw*(1.-aw*.85));\n#ifdef USE_TANGENT\nvec3 objectTangent=vec3(tangent.xyz);\n#endif')
+    .replace('#include <begin_vertex>','vec3 transformed=gr>.5?uC+rotA(vec3(position)-uC,uAx,uSteer):vec3(position)+aw*mix(uD1,uD0,hs);transformed=uP+rotA(transformed-uP,vec3(0.,0.,1.),uLean*bw*(1.-aw*.85));')};
+  m.customProgramCacheKey=()=>'pose'+(m.type||'');return m}
 function triMat(base,cols,extra){const m=new THREE[extra&&extra.clearcoat?'MeshPhysicalMaterial':'MeshStandardMaterial'](Object.assign({color:0xffffff,vertexColors:true},extra||{}));const C3=cols.map(c=>new THREE.Color(c));
   m.onBeforeCompile=sh=>{sh.uniforms.cA={value:C3[0]};sh.uniforms.cB={value:C3[1]};sh.uniforms.cC={value:C3[2]};
     sh.fragmentShader='uniform vec3 cA;uniform vec3 cB;uniform vec3 cC;\n'+sh.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb*=cA*vColor.r+cB*vColor.g+cC*vColor.b;')};return m}
@@ -652,6 +666,7 @@ function modelKart(color,opt){const LV=opt.liv||{base:hex(color),acc:hex(color),
   const suit=triMat(null,[LV.suit,'#141517','#141517'],{roughness:.78,normalMap:KM.suitN,normalScale:new THREE.Vector2(1,1)});
   const helm=triMat(null,[LV.helm,'#07090c',LV.helmA||LV.acc||'#ffffff'],{clearcoat:1,clearcoatRoughness:.05,roughness:.18});
   const glove=new THREE.MeshStandardMaterial({color:0x151618,roughness:.75});
+  const PU={uD0:{value:new THREE.Vector3()},uD1:{value:new THREE.Vector3()},uSteer:{value:0},uLean:{value:0},uC:{value:KM.wc.clone()},uAx:{value:KM.axis.clone()},uP:{value:new THREE.Vector3(0,.28,-.25)}};poseMat(suit,PU);poseMat(helm,PU);poseMat(glove,PU);
   const mk=(geo,mat,par)=>{const m=new THREE.Mesh(geo,mat);m.castShadow=true;m.receiveShadow=true;par.add(m);return m};
   for(const st of KM.statics){const mat=st.name==='PANEL'?paint:st.name==='FRAME'?frame:st.mat;mk(st.geo,mat,holder)}
   const wheels=[];for(const [key,front] of [['FL',1],['FR',1],['RL',0],['RR',0]]){const t=KM.tyres[key];const piv=new THREE.Group();piv.position.copy(t.c);holder.add(piv);const spin=new THREE.Group();piv.add(spin);
@@ -664,7 +679,7 @@ function modelKart(color,opt){const LV=opt.liv||{base:hex(color),acc:hex(color),
   if(!KG.blob){const c=document.createElement('canvas');c.width=c.height=128;const q=c.getContext('2d'),rg=q.createRadialGradient(64,64,4,64,64,62);rg.addColorStop(0,'rgba(0,0,0,.62)');rg.addColorStop(.55,'rgba(0,0,0,.32)');rg.addColorStop(1,'rgba(0,0,0,0)');q.fillStyle=rg;q.fillRect(0,0,128,128);
     KG.blob=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})}
   const b=new THREE.Mesh(KG.blobG||(KG.blobG=new THREE.PlaneGeometry(2.3,1.75)),KG.blob);b.rotation.x=-Math.PI/2;b.position.y=.004;b.renderOrder=1;g.add(b);
-  g.userData={wheels,color,body,rim,hands:[],up:[],fore:[],elb:[],sh:[],head,drv,ghost:false,model:true,lastL:null,lastR:null};scene.add(g);return g}
+  g.userData={PU,wheels,color,body,rim,hands:[],up:[],fore:[],elb:[],sh:[],head,drv,ghost:false,model:true,lastL:null,lastR:null};scene.add(g);return g}
 function kartMesh(color,ghost,opt={}){if(KM&&!ghost)return modelKart(color,opt);const KGx=kartGeo(),M=shared(),g=new THREE.Group(),body=new THREE.Group();g.add(body);const autoNum=[118,63,7,24,41,92,15,88,33,5,71,12][kartNo++%12];
   const LV=opt.liv||{base:hex(color),acc:hex(color),style:'carbon',num:autoNum,helm:autoNum%2?'#f2f2f2':'#141518',helmA:hex(color),hd:['stripes','flames','checker','split'][autoNum%4],suit:hex(color)};const num=+LV.num||autoNum;
   const op=ghost?{transparent:true,opacity:.3,depthWrite:false}:{};const T=m=>ghost?Object.assign(m.clone(),op):m;
@@ -709,7 +724,7 @@ function kartMesh(color,ghost,opt={}){if(KM&&!ghost)return modelKart(color,opt);
     KG.blob=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})}
     const b=new THREE.Mesh(KGx.blobG,KG.blob);b.rotation.x=-Math.PI/2;b.position.y=.004;b.renderOrder=1;g.add(b)}
   g.userData={wheels,color,body,rim,hands,up,fore,elb,sh:[shL,shR],head,drv,ghost:!!ghost,lastL:null,lastR:null};scene.add(g);return g}
-function poseKart(k,m){const u=m.userData;if(u.model){u.rim.rotation.z=k.delta*2.3;const ay=k.vx*k.r,ax=k.ax||0;u.body.rotation.x=C.clamp(ay*.0045,-.06,.06);u.body.rotation.z=C.clamp(ax*.0025,-.04,.04);u.body.position.y=(k.bumpH||0)*.8;return}u.rim.rotation.x=-k.delta*2.3;
+function poseKart(k,m){const u=m.userData;if(u.model){u.rim.rotation.z=k.delta*2.3;const ay=k.vx*k.r,ax=k.ax||0;if(u.PU){const st=k.delta*2.3;u.PU.uSteer.value=st;handD(KM.hc2[0],st,u.PU.uD0.value);handD(KM.hc2[1],st,u.PU.uD1.value);u.lean=(u.lean||0)+(-C.clamp(ay*.022,-.24,.24)-(u.lean||0))*.15;u.PU.uLean.value=u.lean}u.body.rotation.x=C.clamp(ay*.0045,-.06,.06);u.body.rotation.z=C.clamp(ax*.0025,-.04,.04);u.body.position.y=(k.bumpH||0)*.8;return}u.rim.rotation.x=-k.delta*2.3;
   const ay=k.vx*k.r,ax=k.ax||0;u.body.rotation.x=C.clamp(ay*.0045,-.06,.06);u.body.rotation.z=C.clamp(ax*.0025,-.04,.04);u.body.position.y=(k.bumpH||0)*.8;
   u.head.rotation.x=C.clamp(ay*.012,-.15,.15);
   if(u.ghost||!u.drv.visible)return;m.updateMatrixWorld(true);
@@ -763,7 +778,7 @@ function setup(){clearKarts();const kp=C.KARTS[kclass];simTime=0;raceDone=false;
     player=makeEntry(kp,COLORS[0],false,0,NET.name||'You',GARAGE);let a=0;
     for(let j=0;j<6;j++){const k=j===slot?player:ais[a++];k.gridSlot=j;placeBox(k,j);karts.push(k);if(k.ai){k.ai.released=false;k.ai.parked=false}}
     raceState='formation';FORM.on=true;FORM.t=0;FORM.next=0;FORM.allParkedT=null;FORM.ready=false;countdown=0;bestRec=null;bestSec=[null,null,null];
-    const gs=GRID[slot];SLOTMARK.position.set(gs.x,.012,-gs.y);SLOTMARK.rotation.z=gs.psi;SLOTMARK.visible=true;note('Pit lane · leave when the kart ahead has gone, then follow the field round');}
+    const gs=GRID[slot];SLOTMARK.position.set(gs.x,.012,-gs.y);SLOTMARK.rotation.z=gs.psi;SLOTMARK.visible=true;note('Pit lane · leave after the kart ahead, then follow the field round');SLOTMARK.visible=false;}
   curRec=[];$('last').textContent='–';$('best').textContent=fmt(player.best);$('delta').textContent='–';$('delta').className='';
   [...$('sectors').children].forEach(e=>e.className='')}
 
@@ -920,16 +935,38 @@ function timing(k){const s=k.s,L=LEN;
   k.prevS=s}
 
 const DT=1/240;
+// Rolling start: the field leaves the pits in grid order, follows the pole-sitter round single file, pairs up two by two
+// for the run to the line, and the race goes green the moment the pole kart crosses it. No grid boxes, no standing start.
+const ROLL={pace:7.6,slow:4.6};// the last corner ends ~45 m before the line: single file through it, then pair up on the straight
+function sIdx(sv){let lo=0,hi=tr.N-1;sv=((sv%LEN)+LEN)%LEN;while(hi-lo>1){const m=(lo+hi)>>1;if(tr.s[m]<=sv)lo=m;else hi=m}return lo}
+function sDiff(a,b){let d=a-b;if(d>LEN/2)d-=LEN;if(d<-LEN/2)d+=LEN;return d}
+function rollSlot(j,sL,dL){const bl=C.clamp((40-dL)/10,0,1),bs=C.clamp((36-dL)/26,0,1);// lanes first, then the rows close up
+  return{s:sL-(j*3.0*(1-bs)+Math.floor(j/2)*5.2*bs),lat:bl*(j%2?-.95:.95),b:bl}}
 function formation(dt){FORM.t+=dt;const ai=karts.filter(k=>k.ai).sort((a,b)=>a.gridSlot-b.gridSlot);
   if(FORM.t>1.5+FORM.next*1.5&&FORM.next<ai.length){const k=ai[FORM.next++];k.ai.released=true;k.ai.formation=true;k.ai.path=PIT.out(k.gridSlot);k.ai.pi=0;k.ai.pathV=6;k.ai.pathStop=false;k.ai.lapHalf=false}
-  for(const k of ai){if(!k.ai.released||k.ai.parked||k.ai.path)continue;if(k.s>LEN*.4&&k.s<LEN*.6)k.ai.lapHalf=true;
-    const g=GRID[k.gridSlot];let ds=C.project(tr,g.x,g.y,g.i,8,8).s-k.s;if(ds<-LEN/2)ds+=LEN;if(k.ai.lapHalf&&ds>0&&ds<26){k.ai.path=slotPath(k,g);k.ai.pi=0;k.ai.pathV=4.5;k.ai.pathStop=true}}
-  const gs=GRID[player.gridSlot];FORM.ready=Math.hypot(player.x-gs.x,player.y-gs.y)<1.3&&Math.abs(player.vx)<.8;
-  const allParked=ai.every(k=>k.ai.parked);if(allParked&&FORM.allParkedT===null)FORM.allParkedT=FORM.t;
-  if(FORM.ready)note('In your grid box · hold still for the lights');else if(allParked)note('Take your grid box · P'+(player.gridSlot+1));else if(PIT.isPit(player.x,player.y))note('Pit lane · 13 mph · formation lap next');else note('Formation lap · no overtaking · grid box P'+(player.gridSlot+1));
-  if(allParked&&(FORM.ready||FORM.t-FORM.allParkedT>22)){if(!FORM.ready){place(player,gs);flash('Marshal','placed you in your grid box')}
-    for(const k of karts){k.lap=0;k.lapStart=null;k.laps=[];k.cp=0;k.prevS=k.s;k.finished=false;if(k.ai){k.ai.path=null;k.ai.formation=false;k.ai.parked=false;k.ai.li=null;k.throttle=0;k.brake=0}}
-    raceState='countdown';countdown=0;FORM.on=false;SLOTMARK.visible=false;note('');$('lights').hidden=false;$('lights').querySelectorAll('i').forEach(i=>i.className='')}}
+  for(const k of ai)if(k.ai.released&&!k.ai.path&&k.s>LEN*.4&&k.s<LEN*.6)k.ai.lapHalf=true;
+  const lead=ai.find(k=>k.gridSlot===0)||ai[0];const rolling=lead.ai.released&&!lead.ai.path&&lead.ai.lapHalf;
+  if(!rolling){for(const k of ai)k.ai.roll=null;SLOTMARK.visible=false;
+    note(PIT.isPit(player.x,player.y)?'Pit lane · 13 mph · leave after the kart ahead, then follow the field':'Formation lap · single file · no overtaking · you start P'+(player.gridSlot+1));
+    FORM.leadPrev=lead.s;return}
+  const sL=lead.s,dL=LEN-sL;
+  // how far is anyone (you included, once out of the pits) from their slot? the pole kart slows to let the field form up
+  let lag=0;for(const k of karts){if(k===lead||(k.ai&&(!k.ai.released||k.ai.path))||(k===player&&!player.leftPit))continue;lag=Math.max(lag,-sDiff(k.s,rollSlot(k.gridSlot,sL,dL).s))}
+  const vLead=FORM.t<150&&(lag>14||(dL<40&&lag>2.5))?(dL<40?5.2:ROLL.slow):ROLL.pace;// on the last straight, ease off until the rows have closed up
+  for(const k of ai){if(!k.ai.released||k.ai.path)continue;const sl=rollSlot(k.gridSlot,sL,dL);
+    const lineLat=C.project(tr,line.x[k.ai.li??0],line.y[k.ai.li??0],k.hint,6,6).lat;
+    const err=k===lead?0:sDiff(k.s,sl.s);k.ai.roll={lead:k===lead,v:k===lead?vLead:C.clamp(vLead-err*1.2,1.5,vLead+4),off:C.clamp(sl.lat-lineLat,-3.5,3.5)}}
+  const ps=rollSlot(player.gridSlot,sL,dL),pi=sIdx(ps.s),nx=-tr.ty[pi],ny=tr.tx[pi];
+  SLOTMARK.position.set(tr.x[pi]+nx*ps.lat,.012,-(tr.y[pi]+ny*ps.lat));SLOTMARK.rotation.z=Math.atan2(tr.ty[pi],tr.tx[pi]);SLOTMARK.visible=player.leftPit;
+  const off=sDiff(player.s,ps.s);
+  note(!player.leftPit?'The field is forming up · leave the pit lane now':sDiff(player.s,sL)>.5?'Drop back · no passing the pole kart before the green':
+    off<-12?'Catch up to your slot · P'+(player.gridSlot+1):ps.b>0?'Two by two · hold your slot · green at the line':'Rolling start next · hold P'+(player.gridSlot+1)+' behind the field');
+  if(FORM.leadPrev>LEN-30&&sL<30){// green flag: pole kart is over the line
+    for(const k of karts){k.lap=0;k.laps=[];k.cp=0;k.prevS=k.s;k.finished=false;k.lapStart=k===lead||(k.s<LEN/2&&sDiff(k.s,0)>=0)?simTime:null;
+      if(k.ai){if(!PIT.isPit(k.x,k.y))k.ai.path=null;k.ai.formation=false;k.ai.roll=null;k.ai.li=null;k.ai.offTarget=0}}
+    raceState='go';NET.goSim=simTime;FORM.on=false;SLOTMARK.visible=false;note('');flash('Green flag','race on');
+    $('lights').hidden=false;$('lights').querySelectorAll('i').forEach(i=>i.className='green')}
+  FORM.leadPrev=sL}
 function physics(dt){simTime+=dt;
   if(raceState==='formation')formation(dt);
   if(raceState==='countdown'){countdown=mode==='online'?5.6-(NET.startAt-Date.now())/1000:countdown+dt;if(countdown>=5.6){raceState='go';NET.goSim=simTime;$('lights').querySelectorAll('i').forEach(i=>i.className='green')}}
@@ -1107,7 +1144,7 @@ camera.position.copy(camPos);camera.lookAt(camLook);render();
 requestAnimationFrame(loop);
 window.__sim={advance(sec,inp){if(inp)Object.assign(keys,inp);for(let t=0;t<sec;t+=1/60)frame(1/60)},start:startSession,setCam(m){camMode=m;camInit=false;drawVisor()},get post(){return!!POST},
   get field(){return karts.map(k=>({n:k.name,x:+k.x.toFixed(1),y:+k.y.toFixed(1),v:+k.vx.toFixed(1),lap:k.lap,ai:k.ai?{rel:!!k.ai.released,park:!!k.ai.parked,path:!!k.ai.path}:null}))},get race(){return raceState},
-  get state(){return{x:player.x,y:player.y,mph:player.vx*2.237,lap:player.lap,s:player.s,laps:player.laps,t:simTime,locked:player.locked}},cam:cycleCam};
+  get state(){return{x:player.x,y:player.y,mph:player.vx*2.237,lap:player.lap,s:player.s,laps:player.laps,t:simTime,locked:player.locked}},cam:cycleCam,get dbg(){return{camera,scene,renderer,player,karts,tr,LEN,rollSlot,sDiff,sIdx}}};
 }
 (function(){const load=src=>new Promise(res=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d');g.drawImage(img,0,0);res(g.getImageData(0,0,c.width,c.height).data)};img.src='data:image/png;base64,'+src});
   const glb=new Promise(res=>{if(!window.KART_GLB_B64||!THREE.GLTFLoader)return res(null);try{const bin=atob(window.KART_GLB_B64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
