@@ -631,22 +631,49 @@ const KM=(()=>{const gltf=window.__KARTGLTF;if(!gltf)return null;const sc=gltf.s
   const gl=[];for(const p of gloves){const P=p.geo.attributes.position;for(let i=0;i<P.count;i++)gl.push([P.getX(i),P.getY(i),P.getZ(i)])}
   const hc2=[1,-1].map(sg=>{const q=gl.filter(v=>v[0]*sg>0);const n=q.length||1;return q.reduce((a,v)=>[a[0]+v[0]/n,a[1]+v[1]/n,a[2]+v[2]/n],[0,0,0])});
   const ss=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
-  const dH=(x,y,z)=>hc2.map(h=>Math.hypot(x-h[0],y-h[1],z-h[2]));
-  const wts=(geo,fa,fb,gr)=>{const P=geo.attributes.position,n=P.count,A=new Float32Array(n),Bw=new Float32Array(n),Hs=new Float32Array(n),Hw=new Float32Array(n),G=new Float32Array(n).fill(gr);for(let i=0;i<n;i++){const x=P.getX(i),y=P.getY(i),z=P.getZ(i),d=dH(x,y,z),dm=Math.min(d[0],d[1]);A[i]=fa(x,y,z,dm);Bw[i]=fb(x,y,z);Hs[i]=d[0]<d[1]?1:0;Hw[i]=gr?1:(y>.33?1-ss(.07,.14,dm):0)}
-    for(const[k,v]of[['aw',A],['bw',Bw],['hs',Hs],['hw',Hw],['gr',G]])geo.setAttribute(k,new THREE.BufferAttribute(v,1))};
-  for(const p of driver)wts(p.geo,(x,y,z,d)=>y>.33?1-ss(.03,.3,d):0,(x,y,z)=>ss(.3,.52,y),0);
-  for(const p of gloves)wts(p.geo,()=>1,()=>0,1);for(const p of helmet)wts(p.geo,()=>0,()=>1,0);
+  // ---- arm rig. Each arm is traced from its glove across the suit mesh (geodesic distance g along the surface); the
+  // rings at fixed g give wrist / elbow / shoulder, and every suit vertex is weighted to hand (turns with the rim),
+  // forearm, upper arm or torso (leans). poseKart solves a two-bone IK per arm each frame; the shader blends the bones.
+  const allV=[];for(const p of driver){const P=p.geo.attributes.position;for(let i=0;i<P.count;i++)allV.push([P.getX(i),P.getY(i),P.getZ(i)])}
+  const vkey=v=>Math.round(v[0]*2000)+','+Math.round(v[1]*2000)+','+Math.round(v[2]*2000);const uid=new Map(),UV=[],vmap=new Int32Array(allV.length);
+  allV.forEach((v,i)=>{const k=vkey(v);if(!uid.has(k)){uid.set(k,UV.length);UV.push(v)}vmap[i]=uid.get(k)});
+  const adj=UV.map(()=>[]);for(let t=0;t+2<vmap.length;t+=3)for(const [a,b] of [[0,1],[1,2],[2,0]]){adj[vmap[t+a]].push(vmap[t+b]);adj[vmap[t+b]].push(vmap[t+a])}
+  const dst=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+  const geod=h=>{const g=new Float64Array(UV.length).fill(1e9),Q=[];for(const [d,i] of UV.map((v,i)=>[dst(v,h),i]).sort((a,b)=>a[0]-b[0]).slice(0,6)){g[i]=d;Q.push(i)}
+    while(Q.length){let bi=0;for(let q=1;q<Q.length;q++)if(g[Q[q]]<g[Q[bi]])bi=q;const u=Q.splice(bi,1)[0];for(const w of adj[u]){const nd=g[u]+dst(UV[u],UV[w]);if(nd<g[w]-1e-9){g[w]=nd;Q.push(w)}}}return g};
+  const G2=hc2.map(geod);
+  const ringC=(g,a,b,fb)=>{let n=0;const c=[0,0,0];UV.forEach((v,i)=>{if(g[i]>=a&&g[i]<b){n++;c[0]+=v[0];c[1]+=v[1];c[2]+=v[2]}});return n?new THREE.Vector3(c[0]/n,c[1]/n,c[2]/n):new THREE.Vector3(...fb)};
+  const arms=G2.map((g,sd)=>({W:ringC(g,.06,.13,hc2[sd]),E:ringC(g,.32,.42,hc2[sd]),S:ringC(g,.54,.62,hc2[sd])}));
+  const setA=(geo,A)=>{for(const k in A)geo.setAttribute(k,new THREE.BufferAttribute(A[k],1))};
+  const blank=n=>({wh:new Float32Array(n),wf:new Float32Array(n),wu:new Float32Array(n),hs:new Float32Array(n),bw:new Float32Array(n),gr:new Float32Array(n)});
+  {let off=0;for(const p of driver){const P=p.geo.attributes.position,n=P.count,A=blank(n);
+    for(let i=0;i<n;i++){const id=vmap[off+i],g0=G2[0][id],g1=G2[1][id],g=Math.min(g0,g1),wh=1-ss(.06,.13,g),e=ss(.33,.43,g),sh=ss(.52,.64,g),a=1-wh;
+      A.wh[i]=wh;A.wf[i]=a*(1-e);A.wu[i]=a*e*(1-sh);A.hs[i]=g0<=g1?1:0;A.bw[i]=ss(.3,.52,P.getY(i))}
+    off+=n;setA(p.geo,A)}}
+  for(const p of gloves){const P=p.geo.attributes.position,n=P.count,A=blank(n);A.gr.fill(1);for(let i=0;i<n;i++)A.hs[i]=P.getX(i)>0?1:0;setA(p.geo,A)}
+  for(const p of helmet){const n=p.geo.attributes.position.count,A=blank(n);A.bw.fill(1);setA(p.geo,A)}
   let suitN=null;{const m=(driver[0]||{}).mat;if(m&&m.map){suitN=m.map.clone();suitN.encoding=THREE.LinearEncoding;suitN.needsUpdate=true}}
   const axis=new THREE.Vector3(0,wc.y-.16,wc.z-.62).normalize(),swq=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),axis),rot=new THREE.Matrix4().makeRotationFromQuaternion(swq.clone().invert());
   for(const p of wheel)p.geo.applyMatrix4(rot);
-  return{hc2,suitN,statics,tyres,spL,spR,wc,axis,swq,wheel,driver,helmet,gloves,eye:{x:hc.z+.06,y:hc.y+.01}}})();
+  return{hc2,arms,suitN,statics,tyres,spL,spR,wc,axis,swq,wheel,driver,helmet,gloves,eye:{x:hc.z+.06,y:hc.y+.01}}})();
 if(KM){HC_EYE.x=KM.eye.x;HC_EYE.y=KM.eye.y}
-const _hv=new THREE.Vector3();function handD(h,t,out){_hv.set(h[0],h[1],h[2]).sub(KM.wc).applyAxisAngle(KM.axis,t).add(KM.wc);return out.set(_hv.x-h[0],_hv.y-h[1],_hv.z-h[2])}
 function poseMat(m,U){const prev=m.onBeforeCompile;m.onBeforeCompile=(sh,rd)=>{if(prev)prev(sh,rd);Object.assign(sh.uniforms,U);
-  sh.vertexShader='attribute float aw;attribute float bw;attribute float hs;attribute float hw;attribute float gr;uniform float uSteer;uniform float uLean;uniform vec3 uC;uniform vec3 uAx;uniform vec3 uP;uniform vec3 uD0;uniform vec3 uD1;\nvec3 rotA(vec3 v,vec3 a,float t){return v*cos(t)+cross(a,v)*sin(t)+a*dot(a,v)*(1.-cos(t));}\n'+sh.vertexShader
-    .replace('#include <beginnormal_vertex>','vec3 objectNormal=rotA(rotA(vec3(normal),uAx,uSteer*max(gr,hw*aw)),vec3(0.,0.,1.),uLean*bw*(1.-aw*.85));\n#ifdef USE_TANGENT\nvec3 objectTangent=vec3(tangent.xyz);\n#endif')
-    .replace('#include <begin_vertex>','vec3 rp=uC+rotA(vec3(position)-uC,uAx,uSteer);vec3 transformed=gr>.5?rp:vec3(position)+aw*mix(mix(uD1,uD0,hs),rp-vec3(position),hw);transformed=uP+rotA(transformed-uP,vec3(0.,0.,1.),uLean*bw*(1.-aw*.85));')};
-  m.customProgramCacheKey=()=>'pose'+(m.type||'');return m}
+  sh.vertexShader='attribute float wh;attribute float wf;attribute float wu;attribute float bw;attribute float hs;attribute float gr;uniform float uSteer;uniform float uLean;uniform vec3 uC;uniform vec3 uAx;uniform vec3 uP;uniform mat4 uU0;uniform mat4 uF0;uniform mat4 uU1;uniform mat4 uF1;\nvec3 rotA(vec3 v,vec3 a,float t){return v*cos(t)+cross(a,v)*sin(t)+a*dot(a,v)*(1.-cos(t));}\n'+sh.vertexShader
+    .replace('#include <beginnormal_vertex>','mat4 MU=hs>.5?uU0:uU1;mat4 MF=hs>.5?uF0:uF1;float wt=max(0.,1.-wh-wf-wu);vec3 n0=vec3(normal);\nvec3 objectNormal=gr>.5?rotA(n0,uAx,uSteer):normalize(wh*rotA(n0,uAx,uSteer)+wf*(mat3(MF)*n0)+wu*(mat3(MU)*n0)+wt*rotA(n0,vec3(0.,0.,1.),uLean*bw));\n#ifdef USE_TANGENT\nvec3 objectTangent=vec3(tangent.xyz);\n#endif')
+    .replace('#include <begin_vertex>','vec3 p0=vec3(position);vec3 rp=uC+rotA(p0-uC,uAx,uSteer);vec3 transformed=gr>.5?rp:wh*rp+wf*(MF*vec4(p0,1.)).xyz+wu*(MU*vec4(p0,1.)).xyz+wt*(uP+rotA(p0-uP,vec3(0.,0.,1.),uLean*bw));')};
+  m.customProgramCacheKey=()=>'pose2'+(m.type||'');return m}
+// two-bone arm IK: shoulder rides the leaning torso, wrist rides the steering rim, elbow bends in the arm's own plane
+const IKV=[...Array(16)].map(()=>new THREE.Vector3()),IKM=new THREE.Matrix4(),IKP=new THREE.Vector3(0,.28,-.25),IKZ=new THREE.Vector3(0,0,1);
+function boneMat(P0,P1,nr,Q0,Q1,np,out){const [x0,y0,z0,x1,y1,z1,t]=IKV.slice(9,16);
+  x0.subVectors(P1,P0).normalize();z0.copy(nr).normalize();y0.crossVectors(z0,x0);x1.subVectors(Q1,Q0).normalize();z1.copy(np).normalize();y1.crossVectors(z1,x1);
+  IKM.makeBasis(x0,y0,z0).transpose();out.makeBasis(x1,y1,z1).multiply(IKM);t.copy(P0).applyMatrix4(out);out.setPosition(Q0.x-t.x,Q0.y-t.y,Q0.z-t.z);return out}
+function armIK(A,st,lean,MU,MF){const [S2,E2,W2,u,v,tw,nr,np]=IKV;const sY=C.clamp((A.S.y-.3)/.22,0,1),bwS=sY*sY*(3-2*sY);
+  S2.copy(A.S).sub(IKP).applyAxisAngle(IKZ,lean*bwS).add(IKP);W2.copy(A.W).sub(KM.wc).applyAxisAngle(KM.axis,st).add(KM.wc);
+  const a=A.S.distanceTo(A.E),c=A.E.distanceTo(A.W);u.subVectors(W2,S2);let d=u.length();u.divideScalar(d||1);d=C.clamp(d,Math.abs(a-c)+1e-3,a+c-1e-3);
+  tw.subVectors(A.W,A.S).normalize();v.subVectors(A.E,A.S);v.addScaledVector(tw,-v.dot(tw)).applyAxisAngle(IKZ,lean*bwS);v.addScaledVector(u,-v.dot(u)).normalize();
+  const ca=C.clamp((a*a+d*d-c*c)/(2*a*d),-1,1);E2.copy(S2).addScaledVector(u,a*ca).addScaledVector(v,a*Math.sqrt(1-ca*ca));
+  nr.subVectors(A.E,A.S).cross(IKV[8].subVectors(A.W,A.E));np.subVectors(E2,S2).cross(IKV[8].subVectors(W2,E2));
+  boneMat(A.S,A.E,nr,S2,E2,np,MU);boneMat(A.E,A.W,nr,E2,W2,np,MF)}
 function triMat(base,cols,extra){const m=new THREE[extra&&extra.clearcoat?'MeshPhysicalMaterial':'MeshStandardMaterial'](Object.assign({color:0xffffff,vertexColors:true},extra||{}));const C3=cols.map(c=>new THREE.Color(c));
   m.onBeforeCompile=sh=>{sh.uniforms.cA={value:C3[0]};sh.uniforms.cB={value:C3[1]};sh.uniforms.cC={value:C3[2]};
     sh.fragmentShader='uniform vec3 cA;uniform vec3 cB;uniform vec3 cC;\n'+sh.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb*=cA*vColor.r+cB*vColor.g+cC*vColor.b;')};return m}
@@ -666,7 +693,7 @@ function modelKart(color,opt){const LV=opt.liv||{base:hex(color),acc:hex(color),
   const suit=triMat(null,[LV.suit,'#141517','#141517'],{roughness:.78,normalMap:KM.suitN,normalScale:new THREE.Vector2(1,1)});
   const helm=triMat(null,[LV.helm,'#07090c',LV.helmA||LV.acc||'#ffffff'],{clearcoat:1,clearcoatRoughness:.05,roughness:.18});
   const glove=new THREE.MeshStandardMaterial({color:0x151618,roughness:.75});
-  const PU={uD0:{value:new THREE.Vector3()},uD1:{value:new THREE.Vector3()},uSteer:{value:0},uLean:{value:0},uC:{value:KM.wc.clone()},uAx:{value:KM.axis.clone()},uP:{value:new THREE.Vector3(0,.28,-.25)}};poseMat(suit,PU);poseMat(helm,PU);poseMat(glove,PU);
+  const PU={uU0:{value:new THREE.Matrix4()},uF0:{value:new THREE.Matrix4()},uU1:{value:new THREE.Matrix4()},uF1:{value:new THREE.Matrix4()},uSteer:{value:0},uLean:{value:0},uC:{value:KM.wc.clone()},uAx:{value:KM.axis.clone()},uP:{value:new THREE.Vector3(0,.28,-.25)}};poseMat(suit,PU);poseMat(helm,PU);poseMat(glove,PU);
   const mk=(geo,mat,par)=>{const m=new THREE.Mesh(geo,mat);m.castShadow=true;m.receiveShadow=true;par.add(m);return m};
   for(const st of KM.statics){const mat=st.name==='PANEL'?paint:st.name==='FRAME'?frame:st.mat;mk(st.geo,mat,holder)}
   const wheels=[];for(const [key,front] of [['FL',1],['FR',1],['RL',0],['RR',0]]){const t=KM.tyres[key];const piv=new THREE.Group();piv.position.copy(t.c);holder.add(piv);const spin=new THREE.Group();piv.add(spin);
@@ -724,7 +751,7 @@ function kartMesh(color,ghost,opt={}){if(KM&&!ghost)return modelKart(color,opt);
     KG.blob=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})}
     const b=new THREE.Mesh(KGx.blobG,KG.blob);b.rotation.x=-Math.PI/2;b.position.y=.004;b.renderOrder=1;g.add(b)}
   g.userData={wheels,color,body,rim,hands,up,fore,elb,sh:[shL,shR],head,drv,ghost:!!ghost,lastL:null,lastR:null};scene.add(g);return g}
-function poseKart(k,m){const u=m.userData;if(u.model){u.rim.rotation.z=k.delta*2.3;const ay=k.vx*k.r,ax=k.ax||0;if(u.PU){const st=k.delta*2.3;u.PU.uSteer.value=st;handD(KM.hc2[0],st,u.PU.uD0.value);handD(KM.hc2[1],st,u.PU.uD1.value);u.lean=(u.lean||0)+(-C.clamp(ay*.022,-.24,.24)-(u.lean||0))*.15;u.PU.uLean.value=u.lean}u.body.rotation.x=C.clamp(ay*.0045,-.06,.06);u.body.rotation.z=C.clamp(ax*.0025,-.04,.04);u.body.position.y=(k.bumpH||0)*.8;return}u.rim.rotation.x=-k.delta*2.3;
+function poseKart(k,m){const u=m.userData;if(u.model){u.rim.rotation.z=k.delta*2.3;const ay=k.vx*k.r,ax=k.ax||0;if(u.PU){const st=k.delta*2.3;u.PU.uSteer.value=st;u.lean=(u.lean||0)+(-C.clamp(ay*.022,-.24,.24)-(u.lean||0))*.15;u.PU.uLean.value=u.lean;armIK(KM.arms[0],st,u.lean,u.PU.uU0.value,u.PU.uF0.value);armIK(KM.arms[1],st,u.lean,u.PU.uU1.value,u.PU.uF1.value)}u.body.rotation.x=C.clamp(ay*.0045,-.06,.06);u.body.rotation.z=C.clamp(ax*.0025,-.04,.04);u.body.position.y=(k.bumpH||0)*.8;return}u.rim.rotation.x=-k.delta*2.3;
   const ay=k.vx*k.r,ax=k.ax||0;u.body.rotation.x=C.clamp(ay*.0045,-.06,.06);u.body.rotation.z=C.clamp(ax*.0025,-.04,.04);u.body.position.y=(k.bumpH||0)*.8;
   u.head.rotation.x=C.clamp(ay*.012,-.15,.15);
   if(u.ghost||!u.drv.visible)return;m.updateMatrixWorld(true);
