@@ -4,6 +4,10 @@ An indoor kart racing simulator for Windows and macOS: realistic kart physics, A
 
 ![Houston Kart Sim](docs/screenshot.jpg)
 
+## Play in your browser
+
+**https://4d1t-codezz.github.io/houston-kart-sim/** — nothing to install. Works in Chrome, Edge, Safari and Firefox on a laptop or desktop with a keyboard or gamepad. Your best laps and settings are saved in that browser.
+
 ## Install
 
 **Windows:** open PowerShell and run:
