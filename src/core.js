@@ -6,7 +6,7 @@
     adult: { name: 'Adult', mass: 245, Iz: 52, L: 1.05, power: 14900, fMax: 1250, vMax: 15.65, regen: 300,
       brakeMax: 2900, vRev: 5.5, revForce: 1700, grip: 2.1, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018 },
     drift: { name: 'Drift', mass: 240, Iz: 50, L: 1.05, power: 12500, fMax: 1150, vMax: 13.4, regen: 200,
-      brakeMax: 2500, vRev: 5, revForce: 1600, grip: 1.75, yawResp: 9, latGrip: 13, steerMax: 0.7, steerFade: 1000, cda: 0.62, crr: 0.016, drift: true },
+      brakeMax: 2500, vRev: 5, revForce: 1600, grip: 1.45, yawResp: 9, latGrip: 13, steerMax: 0.7, steerFade: 1000, cda: 0.62, crr: 0.016, drift: true, muF: 1.6, muR: 1.5 },
     junior: { name: 'Junior', mass: 190, Iz: 40, L: 1.0, power: 4500, fMax: 720, vMax: 8.94, regen: 200,
       brakeMax: 2200, vRev: 4, revForce: 1300, grip: 2.1, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.5, crr: 0.018 },
   };
@@ -149,7 +149,53 @@
   // Grip-first kart model: the tyres hold whatever line you ask for up to the grip limit, past it the front washes wide.
   // The rear can still let go: karts brake on the rear axle only, so heavy braking while turning hard (or a bump
   // mid-corner) overloads the rear tyres and the kart starts to rotate. Lift and countersteer to catch it, or it spins.
+  // Drift kart above walking pace: a two-axle tyre model. Each axle makes grip from its slip angle (peaking, then easing
+  // off as it slides), throttle uses up rear grip (power oversteer), and the grippy fronts pull the nose back when you
+  // counter-steer, so a drift can be balanced on the throttle and held. Lifting gives the rear its grip back.
+  function stepDrift(k, dt) {
+    const n = Math.max(1, Math.ceil(dt * 480)), h = dt / n;
+    for (let i = 0; i < n; i++) driftSub(k, h);
+  }
+  const tyre = (al, mu, Fz, ap, Cc) => mu * Fz * Math.sin(Cc * Math.atan((Math.tan(Math.PI / (2 * Cc)) / ap) * al));
+  function driftSub(k, dt) {
+    const kp = k.kp, m = kp.mass, L = kp.L, a = L * 0.48, b = L - a, hcg = 0.28, Iz = kp.Iz;
+    const v = k.vx, av = Math.abs(v);
+    // counter-steering points the front wheels along the way you're travelling (what good hands do), never past it,
+    // so holding opposite lock holds or gently straightens a drift instead of whipping it round the other way
+    const beta0 = Math.atan2(k.vy, v), betaF = Math.atan2(k.vy + L * 0.48 * k.r, v);
+    let dCmd = k.steer * kp.steerMax / (1 + av / kp.steerFade);
+    if (k.steer * beta0 > 0 && Math.abs(beta0) > 0.06) dCmd = Math.sign(k.steer) * Math.min(Math.abs(dCmd), Math.max(0.03, Math.abs(betaF) * 0.8));
+    else if (Math.abs(k.steer) < 0.15 && Math.abs(beta0) > 0.06) dCmd = betaF * 0.8; // hands off: caster lets the wheels follow the slide
+    k.delta += clamp(dCmd - k.delta, -4.2 * dt, 4.2 * dt);
+    const thr = k.throttle, brk = k.brake, bg = k.bumpG == null ? 1 : k.bumpG, dr = k.draft || 0;
+    let Fx = 0, Fb = 0; k.reversing = false; k.revT = 0;
+    if (thr > 0.05) Fx += driveForce(kp, v, thr, k.vLim ? Math.min(dr * 0.6, k.vLim - kp.vMax) : dr * 0.6);
+    if (k.vLim && v > k.vLim + 0.3) Fx -= kp.brakeMax * 0.35;
+    if (brk > 0.05) Fb = brk * kp.brakeMax * bg;
+    if (thr < 0.05 && brk < 0.05) Fx -= kp.regen;
+    const axF = k.axF || 0, Fzf = Math.max(200, m * G * b / L - m * axF * hcg / L), Fzr = Math.max(200, m * G * a / L + m * axF * hcg / L);
+    const muF = kp.muF * (0.8 + 0.2 * bg), muR = kp.muR * (0.75 + 0.25 * bg), capR = muR * Fzr;
+    const Fxr = clamp(Fx - Fb, -capR * 0.98, capR * 0.95);
+    const af = k.delta - Math.atan2(k.vy + a * k.r, v), ar = -Math.atan2(k.vy - b * k.r, v);
+    const wt = k.wallT > 0 ? Math.min(1, k.wallT / 0.25) : 0;
+    let Fyf = tyre(af, muF, Fzf, 0.11, 1.2) * (1 - 0.45 * wt);
+    let Fyr = tyre(ar, muR, Fzr, 0.085, 1.4) * Math.sqrt(Math.max(0.04, 1 - (Fxr / capR) ** 2)) * (1 - 0.45 * wt);
+    // done right (counter-steering), a big angle doesn't snap round: past ~38 degrees the rear finds grip again
+    const beta = Math.atan2(k.vy, v);
+    if (Math.abs(beta) > 0.66 && k.delta * beta > 0.02) Fyr *= 1 + 2.2 * Math.min(0.5, Math.abs(beta) - 0.66);
+    const cd = Math.cos(k.delta), sd = Math.sin(k.delta), drag = 0.6 * kp.cda * (1 - 0.45 * dr) * v * av + kp.crr * m * G;
+    const FX = Fxr - Fyf * sd - drag, FY = Fyr + Fyf * cd, MZ = a * Fyf * cd - b * Fyr;
+    k.vx += (FX / m + k.vy * k.r) * dt; k.vy += (FY / m - k.vx * k.r) * dt; k.r = clamp(k.r + (MZ / Iz) * dt, -7, 7);
+    k.axF = axF + (FX / m - axF) * Math.min(1, dt * 8); k.ax = FX / m; k.ay = FY / m;
+    if (k.wallT > 0) k.wallT -= dt;
+    const c = Math.cos(k.psi), s = Math.sin(k.psi);
+    k.x += (c * k.vx - s * k.vy) * dt; k.y += (s * k.vx + c * k.vy) * dt; k.psi += k.r * dt;
+    k.slide = clamp((Math.abs(ar) - 0.09) / 0.3, 0, 1); k.under = Math.abs(af) > 0.18 && av > 3;
+    k.slipR = Math.atan2(Math.abs(k.vy), Math.max(av, 1)); k.slipF = k.under ? 0.3 : 0; k.locked = Fb > 0.5 * kp.brakeMax && k.slide > 0.35;
+    k.wheelRot += (k.vx / 0.13) * dt;
+  }
   function stepKart(k, dt) {
+    if (k.kp.drift && k.vx > 3 && !k.hold) return stepDrift(k, dt);
     const kp = k.kp, m = kp.mass, L = kp.L;
     const v = k.vx, av = Math.abs(v);
     const lock = kp.steerMax / (1 + av / kp.steerFade);
@@ -266,18 +312,31 @@
   // Kart-to-kart: big plastic bumpers. Contact shoves and scrubs speed but only nudges the heading;
   // a hard side hit can unsettle the rear a little.
   function collideKarts(karts) {
-    const R = 0.66, offs = [0.55, -0.1, -0.6];
+    // each kart is a box the size of its bodywork (1.86 m x 1.28 m), tested with separating axes
+    const HL = 0.93, HW = 0.64;
     for (let a = 0; a < karts.length; a++) for (let b = a + 1; b < karts.length; b++) {
       const A = karts[a], Bk = karts[b];
-      if ((A.x - Bk.x) ** 2 + (A.y - Bk.y) ** 2 > 9) continue;
-      let best = null;
+      const ddx = Bk.x - A.x, ddy = Bk.y - A.y;
+      if (ddx * ddx + ddy * ddy > 5.2) continue;
       const ca = Math.cos(A.psi), sa = Math.sin(A.psi), cb = Math.cos(Bk.psi), sb = Math.sin(Bk.psi);
-      for (const oa of offs) for (const ob of offs) {
-        const dx = Bk.x + cb * ob - (A.x + ca * oa), dy = Bk.y + sb * ob - (A.y + sa * oa), dist = Math.hypot(dx, dy);
-        if (dist < 2 * R && dist > 1e-6 && (!best || dist < best.dist)) best = { dx: dx / dist, dy: dy / dist, dist, oa, ob };
+      let pen = 1e9, dx = 0, dy = 0;
+      for (const [ux, uy] of [[ca, sa], [-sa, ca], [cb, sb], [-sb, cb]]) {
+        const rA = HL * Math.abs(ca * ux + sa * uy) + HW * Math.abs(-sa * ux + ca * uy);
+        const rB = HL * Math.abs(cb * ux + sb * uy) + HW * Math.abs(-sb * ux + cb * uy);
+        const d = ddx * ux + ddy * uy, o = rA + rB - Math.abs(d);
+        if (o <= 0) { pen = -1; break; }
+        if (o < pen) { pen = o; const sg = d < 0 ? -1 : 1; dx = ux * sg; dy = uy * sg; }
       }
-      if (!best) continue;
-      const { dx, dy, oa, ob } = best, pen = 2 * R - best.dist;
+      if (pen < 0) continue;
+      // contact point: corners of either box that sit inside the other one
+      let px = 0, py = 0, np = 0;
+      for (const [P, c1, s1, Q, c2, s2] of [[A, ca, sa, Bk, cb, sb], [Bk, cb, sb, A, ca, sa]])
+        for (const [lx, ly] of [[HL, HW], [HL, -HW], [-HL, HW], [-HL, -HW]]) {
+          const wx = P.x + c1 * lx - s1 * ly, wy = P.y + s1 * lx + c1 * ly, qx = wx - Q.x, qy = wy - Q.y;
+          if (Math.abs(qx * c2 + qy * s2) <= HL + 0.02 && Math.abs(-qx * s2 + qy * c2) <= HW + 0.02) { px += wx; py += wy; np++; }
+        }
+      if (np) { px /= np; py /= np; } else { px = (A.x + Bk.x) / 2; py = (A.y + Bk.y) / 2; }
+      const oa = (px - A.x) * ca + (py - A.y) * sa, ob = (px - Bk.x) * cb + (py - Bk.y) * sb;
       A.x -= (dx * pen) / 2; A.y -= (dy * pen) / 2; Bk.x += (dx * pen) / 2; Bk.y += (dy * pen) / 2;
       const VAx = ca * A.vx - sa * A.vy, VAy = sa * A.vx + ca * A.vy, VBx = cb * Bk.vx - sb * Bk.vy, VBy = sb * Bk.vx + cb * Bk.vy;
       const rel = (VBx - VAx) * dx + (VBy - VAy) * dy; if (rel >= 0) continue;
@@ -324,12 +383,33 @@
       if (it % 50 === 49) resample();
     }
     resample();
+    return lineFrom(X, Y);
+  }
+  function lineFrom(X, Y) {
+    const N = X.length;
     const L = { N, x: X, y: Y, nx: new Float64Array(N), ny: new Float64Array(N), wl: new Float64Array(N), wr: new Float64Array(N), s: new Float64Array(N + 1) };
     for (let i = 0; i < N; i++) { const a = wrap(i - 1, N), b = wrap(i + 1, N); const tx = X[b] - X[a], ty = Y[b] - Y[a], l = Math.hypot(tx, ty) || 1; L.nx[i] = -ty / l; L.ny[i] = tx / l;
       L.s[i + 1] = L.s[i] + Math.hypot(X[b] - X[i], Y[b] - Y[i]); }
     L.k = new Float64Array(N); for (let i = 0; i < N; i++) { const a = wrap(i - 2, N), b = wrap(i + 2, N); L.k[i] = curvature3(X[a], Y[a], X[i], Y[i], X[b], Y[b]); }
     L.length = L.s[N];
     return L;
+  }
+  // Minimum-lap-time line: start from the smooth line, then keep nudging stretches of it sideways (smooth bumps of
+  // random width) and keep any nudge that the speed profile says makes the lap quicker. Stays >= margin off the walls.
+  function racingLineFast(tr, kp, opts = {}) {
+    const margin = opts.margin || 0.95, iters = opts.iters || 5000, f = tr.field;
+    const base = racingLine2(tr, margin), N = base.N, X = Float64Array.from(base.x), Y = Float64Array.from(base.y), nx = base.nx, ny = base.ny;
+    let seed = opts.seed || 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    let best = speedProfile(X, Y, kp).lap; const sx = new Float64Array(80), sy = new Float64Array(80);
+    for (let it = 0; it < iters; it++) {
+      const i0 = Math.floor(rnd() * N), w = 2 + Math.floor(rnd() * (it < iters / 2 ? 14 : 7)), amp = (rnd() * 2 - 1) * (it < iters / 2 ? 0.5 : 0.18), span = Math.min(39, 2 * w);
+      let ok = true, n = 0;
+      for (let j = -span; j <= span; j++) { const q = wrap(i0 + j, N), b = amp * Math.exp(-(j * j) / (w * w)); sx[n] = X[q]; sy[n] = Y[q]; n++;
+        X[q] += nx[q] * b; Y[q] += ny[q] * b; if (f && sdf(f, X[q], Y[q]) < margin) ok = false; }
+      const t = ok ? speedProfile(X, Y, kp).lap : 1e9;
+      if (t < best) best = t; else { n = 0; for (let j = -span; j <= span; j++) { const q = wrap(i0 + j, N); X[q] = sx[n]; Y[q] = sy[n]; n++; } }
+    }
+    const L = lineFrom(X, Y); L.lapEst = best; L.lapBase = speedProfile(base.x, base.y, kp).lap; return L;
   }
   // AI driver. Personality: pace (target speed vs the ideal profile), cons (consistency: line accuracy,
   // braking-point scatter, mistakes), aggr (how readily it attacks and defends).
@@ -417,7 +497,16 @@
     if (yieldTo) vt = Math.min(vt, Math.max(2.5, Math.hypot(yieldTo.vx, yieldTo.vy) - (squeezed ? 1.4 : 0.7)));
     if (ai.formation && ai.roll) { vt = Math.min(prof.v[p.i] * 0.62, ai.roll.v); if (!ai.roll.lead && ahead && gapA < 2.6 && Math.abs(aLat - myLat) < 1.3) vt = Math.min(vt, aSpd * 0.85); if (yieldTo && !ai.roll.lead) vt = Math.min(vt, Math.hypot(yieldTo.vx, yieldTo.vy) - 0.5); ai.offTarget = ai.roll.off; ai.wander = 0; }
     else if (ai.formation) { vt = Math.min(vt, prof.v[p.i] * 0.5); if (ahead && gapA < 7) vt = Math.min(vt, aSpd * (gapA < 4.5 ? 0.6 : 0.95)); ai.offTarget = 0; }
+    // Proper mistakes, more often for less consistent drivers: braking too late and running wide, missing an apex,
+    // a snap of oversteer on the exit, or locking the brakes.
+    if (!ai.formation) { ai.mT = (ai.mT || 0) - dt; if (ai.mT <= 0) { ai.mT = 1; if (!ai.mis && spd > 6 && rnd() < (1 - ai.cons) * 0.05 + 0.004) { const r = rnd();
+        ai.mis = r < 0.35 ? { type: 'late', t: 2.2 } : r < 0.65 ? { type: 'wide', t: 1.8 } : r < 0.85 ? { type: 'snap', t: 0.6 } : { type: 'lock', t: 0.5 }; } } }
+    if (ai.mis) { ai.mis.t -= dt; if (ai.mis.t <= 0) ai.mis = null; }
+    if (ai.mis && ai.mis.type === 'late' && vt < k.vx) vt *= 1.15;
+    if (ai.mis && ai.mis.type === 'wide') ai.offset += clamp(-inside * 1.3 - ai.offset, -1.2 * dt, 1.2 * dt);
+    if (ai.mis && ai.mis.type === 'snap' && !ai.mis.done && spd > 6) { ai.mis.done = true; k.slide = Math.max(k.slide || 0, 0.55); if (Math.abs(k.r) < 0.2) k.r += inside * 0.3; }
     const err = vt - k.vx;
+    if (ai.mis && ai.mis.type === 'lock' && spd > 7) { k.throttle = 0; k.brake = 1; return; }
     if ((k.slide || 0) > 0.3) { k.throttle = 0; k.brake = 0; return; }
     if (err > 0) { k.throttle = clamp(0.35 + err * 0.9, 0, 1); k.brake = 0; }
     else if (err > -0.5) { k.throttle = 0; k.brake = 0; }
@@ -433,10 +522,10 @@
     k.steer = clamp(Math.atan2(2 * k.kp.L * Math.sin(alpha), Math.max(0.6, Math.hypot(lx, ly))) / k.kp.steerMax, -1, 1);
     let vt = ai.pathV || 6; if (ai.pathStop) vt = Math.min(vt, Math.sqrt(2 * 2.2 * Math.max(0, dEnd - 0.15)));
     if (ai.pathStop && (dEnd < 0.35 || (ai.pi >= n - 1 && lx < 0))) { k.throttle = 0; k.brake = 1; ai.parked = true; return; }
-    if (!ai.pathStop && ai.pi >= n - 1 && dEnd < 2) { ai.path = null; ai.li = null; return; }
+    if (!ai.pathStop && ai.pi >= n - 1 && dEnd < 2) { ai.path = null; ai.li = null; ai.relocate = true; return; }
     const err = vt - k.vx;
     if (err > 0) { k.throttle = clamp(0.3 + err * 0.8, 0, 1); k.brake = 0; } else if (err > -0.4) { k.throttle = 0; k.brake = 0; } else { k.throttle = 0; k.brake = clamp(-err * 0.4, 0, 0.9); }
   }
   function nearest(L, x, y) { let b = 0, bd = 1e18; for (let i = 0; i < L.N; i++) { const d = (L.x[i] - x) ** 2 + (L.y[i] - y) ** 2; if (d < bd) { bd = d; b = i; } } return b; }
-  root.KartCore = { nearest, followPath, makeAI, bumpAt, slipstream, KARTS, sdf, buildTrack, project, racingLine, racingLine2, speedProfile, makeKart, stepKart, collideWalls, collideKarts, driveAI, wrap, clamp, G };
+  root.KartCore = { racingLineFast, lineFrom, nearest, followPath, makeAI, bumpAt, slipstream, KARTS, sdf, buildTrack, project, racingLine, racingLine2, speedProfile, makeKart, stepKart, collideWalls, collideKarts, driveAI, wrap, clamp, G };
 })(typeof window !== 'undefined' ? window : globalThis);

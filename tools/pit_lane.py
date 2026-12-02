@@ -20,8 +20,9 @@ blue = G > 127
 # pit lane centreline (x, z): entry on the straight before the hairpin, round its outside, down the east side, box area, exit
 PITL = [[14.5, 11.6], [20.5, 8.4], [27.5, 7.4], [34.0, 8.6], [38.8, 12.6], [41.0, 18.5], [41.6, 26.0], [41.2, 33.0],
         [39.6, 39.0], [38.6, 44.0], [38.4, 50.0], [38.2, 56.5], [36.4, 60.0], [31.5, 62.4], [25.0, 62.6]]
-BOXZONE = [[35.4, 41.0], [40.6, 41.0], [40.4, 58.6], [35.2, 58.6]]          # where the boxes are painted (pit-limited)
+BOXZONE = [[35.4, 38.6], [40.6, 38.6], [40.4, 58.6], [35.2, 58.6]]          # where the boxes are painted (pit-limited)
 APRON = [[30.5, 38.5], [36.0, 38.5], [35.6, 59.0], [29.5, 58.0]]            # open tarmac between the last turn and the boxes
+COUNTER = [[38.0, 42.0], [38.0, 57.3]]   # the marshals' release counter between the two box queues (0.6 m wide, solid)
 
 def to_px(pts):
     return [((x - x0) / res, (z - z0) / res) for x, z in pts]
@@ -42,15 +43,20 @@ def clean(M):
     lab, n = nd.label(M); return lab == (np.argmax(nd.sum(np.ones_like(lab), lab, range(1, n + 1))) + 1)
 road = clean(road)
 pit &= road & ~track                 # the limiter never covers the racing surface
+counter = lane_mask(COUNTER, 0.3)
+for bx, bz in [[38.0, 41.55], [38.0, 57.75]]:          # yellow bollards at both ends of the counter
+    im = Image.new('L', (W, H), 0); cx_, cz_ = to_px([[bx, bz]])[0]; rr = .1 / res
+    ImageDraw.Draw(im).ellipse([cx_ - rr, cz_ - rr, cx_ + rr, cz_ + rr], fill=1); counter |= np.array(im, bool)
 def sdf(M): return nd.gaussian_filter((nd.distance_transform_edt(M) - nd.distance_transform_edt(~M)) * res, 1.5)
-s_full, s_track = sdf(road), sdf(track)
+s_walls = sdf(road)                  # barrier lines: the counter is drawn as its own prop, not as barrier blocks
+s_full, s_track = sdf(road & ~counter), sdf(track)
 enc = lambda s: np.clip(np.round(s * 100) + 128, 0, 255).astype(np.uint8)
 blue &= nd.binary_dilation(road, iterations=60)
-Bch = np.where(pit, 100, road * 255).astype(np.uint8)
+Bch = np.where(counter, 0, np.where(pit, 100, road * 255)).astype(np.uint8)
 b1 = io.BytesIO(); Image.fromarray(np.stack([enc(s_full), (blue * 255).astype(np.uint8), Bch], -1)).save(b1, 'PNG', optimize=True)
 e2 = enc(s_track); b2 = io.BytesIO(); Image.fromarray(np.stack([e2, e2, e2], -1)).save(b2, 'PNG', optimize=True)
 walls = []
-for c in measure.find_contours(s_full, 0.0):
+for c in measure.find_contours(s_walls, 0.0):
     c = measure.approximate_polygon(c, 0.6)
     if len(c) < 3 or np.linalg.norm(np.diff(c, axis=0), axis=1).sum() * res < 2: continue
     walls.append([v for (r_, c_) in c for v in (round(float(x0 + (c_ + .5) * res), 2), round(float(z0 + (r_ + .5) * res), 2))])

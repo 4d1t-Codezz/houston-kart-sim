@@ -49,6 +49,10 @@ A gamepad works too: right trigger throttle, left trigger brake, left stick stee
 
 - **Practice:** a 12-lap session. You start in the pits (13 mph limiter), drive out and set laps; after lap 12 the chequered flag comes out. Stop in a pit box (any time, to end early) to see your lap list.
 - **Race:** the field leaves the pits one by one for a rolling start. Follow it round single file, pair up two by two on the last straight (a blue marker on the track shows your slot), and the race goes green as the pole kart crosses the line. The AI drivers race you hard but leave room: they hold their lane side by side, back off rather than punt you, and give way when there is no space. After the flag, do a cool-down lap and stop in the pits for the results. **Reverse grid** puts the fastest drivers at the back.
+- **Reverse layout:** drive the whole track the other way round, pit lane included. Reverse has its own leaderboard and ghost laps.
+- **Timing:** each sector shows its time and how much faster or slower it was than your best, F1-style (purple = fastest of anyone in the session, green = your personal best, yellow = slower). In races, a strip along the top shows the time gaps to the karts around you.
+- **Drift kart:** hard rear tyres that slide on the throttle. Catch a slide with opposite lock and balance it on the throttle to hold the drift; lift to straighten up. Steer into the slide and you'll spin.
+- **Pit lane:** modelled on the real one: two queues either side of the marshals' counter with STOP/GO cards, spare karts parked on the blue stalls, chevron walls, and the marshals hold you until the kart ahead has gone.
 - **Garage:** pick your kart colour, accent, livery (carbon, gloss, split, stealth), number, helmet colours and design, and suit colour.
 - **Night race:** the hall lights go down and every barrier lights up as an animated LED display.
 
