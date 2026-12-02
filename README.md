@@ -47,7 +47,7 @@ A gamepad works too: right trigger throttle, left trigger brake, left stick stee
 
 ## Sessions
 
-- **Practice:** you start in the pit lane (13 mph limiter). Drive out, set laps, then pull back into the pit lane and stop in a box to end the session and see your lap list.
+- **Practice:** a 12-lap session. You start in the pits (13 mph limiter), drive out and set laps; after lap 12 the chequered flag comes out. Stop in a pit box (any time, to end early) to see your lap list.
 - **Race:** the field leaves the pits one by one for a rolling start. Follow it round single file, pair up two by two on the last straight (a blue marker on the track shows your slot), and the race goes green as the pole kart crosses the line. The AI drivers race you hard but leave room: they hold their lane side by side, back off rather than punt you, and give way when there is no space. After the flag, do a cool-down lap and stop in the pits for the results. **Reverse grid** puts the fastest drivers at the back.
 - **Garage:** pick your kart colour, accent, livery (carbon, gloss, split, stealth), number, helmet colours and design, and suit colour.
 - **Night race:** the hall lights go down and every barrier lights up as an animated LED display.
@@ -55,7 +55,7 @@ A gamepad works too: right trigger throttle, left trigger brake, left stick stee
 ## Online play
 
 - **World leaderboard:** enter a driver name in the menu; your best laps are posted automatically, and the menu shows the top 10 for your kart class.
-- **Online races:** choose **Online race**, then **Quick race** (everyone in the public lobby), **New room** (share the 6-letter code with friends) or **Join** a code. The first driver in the room is the host and starts the race. Up to 6 drivers, 5 laps.
+- **Online races:** choose **Online race**, then **Quick race** (everyone in the public lobby), **New room** (share the 6-letter code with friends) or **Join** a code. The first driver in the room is the host and starts the race. Up to 6 drivers, 12 laps.
 
 Online features use a free [Supabase](https://supabase.com) project. To run your own backend: create a project, paste [`docs/supabase-setup.sql`](docs/supabase-setup.sql) into its SQL editor, then add two repository secrets, `HKS_SUPABASE_URL` (the project URL) and `HKS_SUPABASE_KEY` (the publishable/anon key), and push a new version tag. Without them the game still works fully offline.
 

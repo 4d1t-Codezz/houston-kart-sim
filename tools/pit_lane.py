@@ -1,0 +1,59 @@
+"""Rebuild the pit lane like the real track: the lane leaves the straight before the 3rd-last turn (the right-hand hairpin),
+runs round the outside of it and down the east side, and opens into a wide box area beside the last turn, just before the
+start/finish line (two staggered columns of grid boxes), rejoining the track after the line.
+Run from the repo root:
+  uv run --python 3.12 --with pillow --with numpy --with scipy --with scikit-image python tools/pit_lane.py
+"""
+import base64, io, json
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage as nd
+from skimage import measure
+
+F = json.load(open('src/floor.json'))
+x0, z0, res, W, H = F['x0'], F['z0'], F['res'], F['w'], F['h']
+rgb = np.array(Image.open(io.BytesIO(base64.b64decode(F['png']))).convert('RGB'))
+B, G = rgb[..., 2].astype(int), rgb[..., 1]
+track = B > 200                      # racing surface only (old pit lane pixels are dropped)
+blue = G > 127
+
+# pit lane centreline (x, z): entry on the straight before the hairpin, round its outside, down the east side, box area, exit
+PITL = [[14.5, 11.6], [20.5, 8.4], [27.5, 7.4], [34.0, 8.6], [38.8, 12.6], [41.0, 18.5], [41.6, 26.0], [41.2, 33.0],
+        [39.6, 39.0], [38.6, 44.0], [38.4, 50.0], [38.2, 56.5], [36.4, 60.0], [31.5, 62.4], [25.0, 62.6]]
+BOXZONE = [[35.4, 41.0], [40.6, 41.0], [40.4, 58.6], [35.2, 58.6]]          # where the boxes are painted (pit-limited)
+APRON = [[30.5, 38.5], [36.0, 38.5], [35.6, 59.0], [29.5, 58.0]]            # open tarmac between the last turn and the boxes
+
+def to_px(pts):
+    return [((x - x0) / res, (z - z0) / res) for x, z in pts]
+
+def poly_mask(pts):
+    im = Image.new('L', (W, H), 0); ImageDraw.Draw(im).polygon(to_px(pts), fill=1); return np.array(im, bool)
+
+def lane_mask(pts, half):
+    im = Image.new('L', (W, H), 0); d = ImageDraw.Draw(im); P = to_px(pts); r = half / res
+    d.line(P, fill=1, width=int(2 * r)); [d.ellipse([x - r, y - r, x + r, y + r], fill=1) for x, y in P]
+    return np.array(im, bool)
+
+pit = lane_mask(PITL, 1.85) | poly_mask(BOXZONE)
+apron = poly_mask(APRON)
+road = track | pit | apron
+def clean(M):
+    M = nd.gaussian_filter(M.astype(float), 3) > .5; M = nd.binary_opening(M, iterations=2)
+    lab, n = nd.label(M); return lab == (np.argmax(nd.sum(np.ones_like(lab), lab, range(1, n + 1))) + 1)
+road = clean(road)
+pit &= road & ~track                 # the limiter never covers the racing surface
+def sdf(M): return nd.gaussian_filter((nd.distance_transform_edt(M) - nd.distance_transform_edt(~M)) * res, 1.5)
+s_full, s_track = sdf(road), sdf(track)
+enc = lambda s: np.clip(np.round(s * 100) + 128, 0, 255).astype(np.uint8)
+blue &= nd.binary_dilation(road, iterations=60)
+Bch = np.where(pit, 100, road * 255).astype(np.uint8)
+b1 = io.BytesIO(); Image.fromarray(np.stack([enc(s_full), (blue * 255).astype(np.uint8), Bch], -1)).save(b1, 'PNG', optimize=True)
+e2 = enc(s_track); b2 = io.BytesIO(); Image.fromarray(np.stack([e2, e2, e2], -1)).save(b2, 'PNG', optimize=True)
+walls = []
+for c in measure.find_contours(s_full, 0.0):
+    c = measure.approximate_polygon(c, 0.6)
+    if len(c) < 3 or np.linalg.norm(np.diff(c, axis=0), axis=1).sum() * res < 2: continue
+    walls.append([v for (r_, c_) in c for v in (round(float(x0 + (c_ + .5) * res), 2), round(float(z0 + (r_ + .5) * res), 2))])
+F.update(png=base64.b64encode(b1.getvalue()).decode(), png2=base64.b64encode(b2.getvalue()).decode(), walls=walls, pitl=PITL)
+json.dump(F, open('src/floor.json', 'w'), separators=(',', ':'))
+print('walls', len(walls), 'pit px', int(pit.sum()), 'apron px', int((apron & ~track).sum()), 'png KB', len(b1.getvalue()) // 1024)

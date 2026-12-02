@@ -131,9 +131,9 @@ details ul{padding-left:18px;margin:8px 0} kbd{font:600 12px var(--mono);backgro
     </div>
     <div class="grp" id="lbBox"><div class="lbl">World leaderboard · <span id="lbClass" style="color:var(--ink)">Adult</span></div><table id="lbTable"><tbody id="lbBody"></tbody></table><div class="fine" id="lbNote" style="margin-top:6px"></div></div>
     <div class="grp"><div class="lbl">Session</div><div class="opts">
-      <button class="opt" type="button" id="mPrac" aria-pressed="true">Practice<small>Open session, ghost of your best lap</small></button>
-      <button class="opt" type="button" id="mRace" aria-pressed="false">Race · 8 laps<small>Grid start against 5 AI drivers</small></button>
-      <button class="opt" type="button" id="mOnline" aria-pressed="false">Online race · 5 laps<small>Race real people live, up to 6</small></button>
+      <button class="opt" type="button" id="mPrac" aria-pressed="true">Practice · 12 laps<small>Timed session, ghost of your best lap</small></button>
+      <button class="opt" type="button" id="mRace" aria-pressed="false">Race · 12 laps<small>Grid start against 5 AI drivers</small></button>
+      <button class="opt" type="button" id="mOnline" aria-pressed="false">Online race · 12 laps<small>Race real people live, up to 6</small></button>
     </div></div>
     <div class="grp"><div class="lbl">Driver name</div><input class="txt" id="dName" maxlength="16" placeholder="Your name for leaderboards" autocomplete="off" spellcheck="false"></div>
     <div class="grp" id="onlinePanel" hidden><div class="lbl">Online room · <span id="netStatus" style="color:var(--ink)">not connected</span></div>
@@ -341,11 +341,14 @@ const POOL=(()=>{const g=1,x0=FLOOR.x0-2,z0=FLOOR.z0-2,nx=Math.ceil(FLOOR.w*FLOO
      g.fillStyle=r()<.5?'rgba(175,175,172,.13)':'rgba(25,25,27,.16)';g.fillRect(-r()*2*sc,-r()*1.2*sc,(1+r()*3)*sc,(.6+r()*1.6)*sc);g.restore()}
    for(let n=0;n<10;n++){let a=r()*6.283,dist=r()*z.r*.8;let X0=z.x+Math.cos(a)*dist,Y0=z.y+Math.sin(a)*dist;g.beginPath();let [X,Y]=toPx(X0,Y0);g.moveTo(X,Y);
      for(let q=0;q<8;q++){a+=(r()-.5)*1.2;X0+=Math.cos(a)*.35;Y0+=Math.sin(a)*.35;[X,Y]=toPx(X0,Y0);g.lineTo(X,Y)}g.strokeStyle='rgba(12,12,13,.45)';g.lineWidth=.025*sc;g.stroke()}}
- // pit lane markings: edge lines, box outlines with numbers, speed-limit lines
- {const P=FLOOR.pitl.map(([x,z])=>[x,-z]);for(const side of[-1.75,1.75]){g.beginPath();P.forEach(([x,y],i)=>{const a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;const [X,Y]=toPx(x-dy/l*side,y+dx/l*side);i?g.lineTo(X,Y):g.moveTo(X,Y)});g.strokeStyle='rgba(235,235,235,.85)';g.lineWidth=.1*sc;g.setLineDash([.6*sc,.4*sc]);g.stroke()}g.setLineDash([]);
-  for(let i=0;i<6;i++){const z=56.6-i*2.05,[X,Y]=toPx(39-.75,-(z+.95));g.strokeStyle='rgba(240,240,240,.8)';g.lineWidth=.07*sc;g.strokeRect(X,Y,1.5*sc,1.9*sc);g.save();const [tx,ty]=toPx(39,-(z-.55));g.translate(tx,ty);g.fillStyle='rgba(245,245,245,.75)';g.font='bold '+(.5*sc)+'px Arial';g.textAlign='center';g.fillText(String(i+1),0,0);g.restore()}
-  for(const z of[44.6,58.4]){const [X1,Y1]=toPx(37,-z),[X2,Y2]=toPx(41,-z);g.strokeStyle='rgba(245,245,245,.9)';g.lineWidth=.14*sc;g.beginPath();g.moveTo(X1,Y1);g.lineTo(X2,Y2);g.stroke()}
-  g.save();const [px,py]=toPx(39,-43.5);g.translate(px,py);g.fillStyle='rgba(245,245,245,.8)';g.font='bold '+(.7*sc)+'px Arial';g.textAlign='center';g.fillText('PIT 13',0,0);g.restore()}
+ // pit lane markings: dashed edges along the lane (not across the box area), bracket grid boxes, limiter lines, label
+ {const P=FLOOR.pitl.map(([x,z])=>[x,-z]);const edge=(Q)=>{for(const side of[-1.75,1.75]){g.beginPath();Q.forEach(([x,y],i)=>{const a=Q[Math.max(0,i-1)],b=Q[Math.min(Q.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;const [X,Y]=toPx(x-dy/l*side,y+dx/l*side);i?g.lineTo(X,Y):g.moveTo(X,Y)});g.strokeStyle='rgba(235,235,235,.85)';g.lineWidth=.1*sc;g.setLineDash([.6*sc,.4*sc]);g.stroke()}g.setLineDash([])};
+  edge(P.slice(1,9));edge(P.slice(11,14));
+  [...Array(10)].map((_,i)=>({x:i%2===0?39.3:36.7,y:-(56.5-i*1.5)})).forEach((b,i)=>{const z=-b.y,x=b.x,w=.8,f=z+1.0,bk=z-1.0,[A,B2]=[toPx(x-w,-f),toPx(x-w,-bk)],[C2,D]=[toPx(x+w,-bk),toPx(x+w,-f)];g.strokeStyle='rgba(242,242,242,.85)';g.lineWidth=.09*sc;g.beginPath();g.moveTo(A[0],A[1]);g.lineTo(B2[0],B2[1]);g.lineTo(C2[0],C2[1]);g.lineTo(D[0],D[1]);g.stroke();
+    g.save();const [tx,ty]=toPx(x,-(z-.35));g.translate(tx,ty);g.fillStyle='rgba(245,245,245,.7)';g.font='bold '+(.45*sc)+'px Arial';g.textAlign='center';g.fillText(String(i+1),0,0);g.restore()});
+  const lim=(p,q)=>{const dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy),nx=-dy/l*1.85,ny=dx/l*1.85,[X1,Y1]=toPx(p[0]-nx,p[1]-ny),[X2,Y2]=toPx(p[0]+nx,p[1]+ny);g.strokeStyle='rgba(245,245,245,.9)';g.lineWidth=.14*sc;g.beginPath();g.moveTo(X1,Y1);g.lineTo(X2,Y2);g.stroke()};
+  lim(P[2],P[3]);lim(P[13],P[14]);
+  g.save();const [px,py]=toPx(P[4][0],P[4][1]);g.translate(px,py);g.rotate(Math.atan2(-(P[5][1]-P[4][1]),P[5][0]-P[4][0])*0);g.fillStyle='rgba(245,245,245,.8)';g.font='bold '+(.7*sc)+'px Arial';g.textAlign='center';g.fillText('PIT 13',0,0);g.restore()}
  // roughness from brightness: rubber is darker and glossier, bare concrete matte-ish, off-track epoxy smooth
  const rc=document.createElement('canvas');rc.width=FW;rc.height=FH;const rg=rc.getContext('2d');rg.drawImage(c,0,0,FW,FH);const ri=rg.getImageData(0,0,FW,FH),rd=ri.data;
  for(let i=0;i<FW*FH;i++){const o=i*4,l=(rd[o]+rd[o+1]+rd[o+2])/765;const v=FIELD.road[i]?Math.min(1,.2+l*1.05):.42;rd[o]=rd[o+1]=rd[o+2]=v*255}rg.putImageData(ri,0,0);
@@ -416,11 +419,13 @@ for(let j=0;j<6;j++){const i=C.wrap(-6-4*j,N);const off=(j%2?-1:1)*1.7+(tr.wl[i]
 
 // ---- Pit lane: six boxes, pit-out and pit-in paths, limiter zone
 const PIT=(()=>{const L=FLOOR.pitl.map(([x,z])=>[x,-z]);const res=(pts,st=.8)=>{const X=[],Y=[];for(let i=0;i<pts.length-1;i++){const [ax,ay]=pts[i],[bx,by]=pts[i+1],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/st));for(let j=0;j<n;j++){X.push(ax+(bx-ax)*j/n);Y.push(ay+(by-ay)*j/n)}}const e=pts[pts.length-1];X.push(e[0]);Y.push(e[1]);return{x:X,y:Y}};
-  const boxes=[];for(let i=0;i<6;i++)boxes.push({x:39,y:-(56.6-i*2.05),psi:-Math.PI/2});
+  // 10 grid boxes in two staggered columns on the wide area beside the last turn (box 1 = nearest the exit)
+  const boxes=[];for(let i=0;i<10;i++){const colB=i%2===0;boxes.push({x:colB?39.3:36.7,y:-(56.5-i*1.5),psi:-Math.PI/2})}
   const isPit=(x,y)=>{const gx=Math.round((x-FLOOR.x0)/FLOOR.res-.5),gz=Math.round((-y-FLOOR.z0)/FLOOR.res-.5);return gx>=0&&gz>=0&&gx<FLOOR.w&&gz<FLOOR.h&&FIELD.pit[gz*FLOOR.w+gx]===1};
   const entry=C.project(tr,L[0][0],L[0][1],C.nearest(tr,L[0][0],L[0][1]),20,20);
-  return{boxes,isPit,entryS:entry.s,inBoxArea:(x,y)=>x>37&&x<41&&y<-44.8&&y>-58.2,
-    out:i=>res([[39,boxes[i].y],...L.slice(5),[19,-63.2]]),inn:i=>res([[L[0][0]-2,L[0][1]+1.5],...L.slice(0,5),[39,boxes[i].y]])}})();
+  return{boxes,isPit,entryS:entry.s,inBoxArea:(x,y)=>x>35.3&&x<40.7&&y<-41&&y>-58.8,
+    out:i=>res([[boxes[i].x,boxes[i].y],[boxes[i].x,-58.9],...L.slice(12),[19,-63.2]]),
+    inn:i=>res([[L[0][0]-3,L[0][1]+.4],...L.slice(0,9),[boxes[i].x,boxes[i].y+3.2],[boxes[i].x,boxes[i].y]])}})();
 const SLOTMARK=(()=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(1.9,1.25),new THREE.MeshBasicMaterial({color:new THREE.Color(.3,1.6,3),transparent:true,opacity:.55,depthWrite:false}));m.rotation.x=-Math.PI/2;m.visible=false;m.renderOrder=2;scene.add(m);return m})();
 // ---- The hall: corrugated steel walls over a black wainscot, H-section columns with hazard padding, Warren roof trusses,
 // spiral ducts, high-bay LED panels, a raised viewing deck with glass balustrade, timing screen, parked rental karts.
@@ -780,12 +785,12 @@ function effects(dt){for(const k of karts){const m=k.mesh,u=m.userData;const c=M
     if(spd>4&&sl>.35&&Math.random()<dt*40*sl){SMOKE.emit(L[0],L[1],Math.min(1,sl));SMOKE.emit(R[0],R[1],Math.min(1,sl))}}
   SMOKE.step(dt)}
 let mode='practice',kclass='adult',running=false,paused=true,aiLevel=+(store.get('hks-ai')??60);
-let karts=[],player=null,ghostMesh=null,camMode=0,simTime=0,raceState='idle',countdown=0,raceDone=false;const raceLaps=8;
+let karts=[],player=null,ghostMesh=null,camMode=0,simTime=0,raceState='idle',countdown=0,raceDone=false;const raceLaps=12;// every session is 12 laps: races, online races and practice
 function makeEntry(kp,color,isAI,skill,name,liv){const k=C.makeKart(kp);k.mesh=kartMesh(color,false,liv?{liv}:{});k.ai=isAI?C.makeAI(skill):null;k.name=name;
   k.lap=0;k.lapStart=null;k.laps=[];k.best=null;k.cp=0;k.prevS=0;k.stuck=0;k.finished=false;k.finishT=0;k.sec=[null,null,null];k.secStart=0;return k}
 const FORM={on:false,t:0,next:0,allParkedT:null,ready:false};let revGrid=!!store.get('hks-revgrid'),endT=null,noteT=0;
 function note(t,sec=0){$('note').textContent=t||'';noteT=sec}
-function placeBox(k,i){const b=PIT.boxes[i%6];place(k,{x:b.x,y:b.y,psi:b.psi,i:C.nearest(tr,b.x,b.y)})}
+function placeBox(k,i){const b=PIT.boxes[i%PIT.boxes.length];place(k,{x:b.x,y:b.y,psi:b.psi,i:C.nearest(tr,b.x,b.y)})}
 function slotPath(k,g){const tx=Math.cos(g.psi),ty=Math.sin(g.psi);const pts=[[k.x+Math.cos(k.psi)*1.5,k.y+Math.sin(k.psi)*1.5],[g.x-tx*7,g.y-ty*7],[g.x-tx*3,g.y-ty*3],[g.x,g.y]];
   const X=[],Y=[];for(let i=0;i<pts.length-1;i++){const [ax,ay]=pts[i],[bx,by]=pts[i+1],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/.7));for(let j=0;j<n;j++){X.push(ax+(bx-ax)*j/n);Y.push(ay+(by-ay)*j/n)}}X.push(g.x);Y.push(g.y);return{x:X,y:Y}}
 function place(k,g){k.x=g.x;k.y=g.y;k.psi=g.psi;k.vx=k.vy=k.r=0;k.slide=0;k.draft=0;k.delta=0;k.hint=g.i;const p=C.project(tr,k.x,k.y,g.i,8,8);k.s=p.s;k.prevS=p.s;k.lat=p.lat}
@@ -938,7 +943,7 @@ const NET=(()=>{const cfg=window.HKS_ONLINE;let sb=null;try{if(cfg&&cfg.url&&cfg
       N.ch.send({type:'broadcast',event:'state',payload:{id,n:N.name||'Driver',x:+k.x.toFixed(3),y:+k.y.toFixed(3),p:+k.psi.toFixed(4),vx:+k.vx.toFixed(2),vy:+k.vy.toFixed(2),r:+k.r.toFixed(3),d:+k.delta.toFixed(3),th:+k.throttle.toFixed(2),
         lap:k.lap,s:+k.s.toFixed(1),ls:k.lapStart!==null?1:0,f:k.finished?1:0,ft:+(k.finishT||0).toFixed(3),b:k.best}})}};
   return N})();
-const isRace=()=>mode==='race'||mode==='online',raceLapsN=()=>mode==='online'?5:raceLaps;
+const isRace=()=>mode==='race'||mode==='online',raceLapsN=()=>raceLaps;
 function netRemotes(dt){if(mode!=='online')return;const now=performance.now()-110;for(const k of karts){if(!k.remote)continue;const q=NET.remote.get(k.netId);if(!q||!q.buf.length)continue;const b=q.buf;
     let a=b[b.length-1],c=a;for(let i=0;i<b.length-1;i++){if(b[i].t<=now&&b[i+1].t>=now){a=b[i];c=b[i+1];break}}
     const f=c.t>a.t?Math.min(1,Math.max(0,(now-a.t)/(c.t-a.t))):1,P=a.p,Q=c.p;let dp=Q.p-P.p;dp=Math.atan2(Math.sin(dp),Math.cos(dp));
@@ -950,7 +955,8 @@ function onLine(k){const t=simTime;
       if(isBest){k.best=lap;$('best').textContent=fmt(lap);NET.submit(kclass,lap);if(mode==='practice'){bestRec={lap,t:curRec.slice(),sec:k.sec.slice()};bestSec=k.sec.slice();store.set('hks-ghost-v16-'+kclass,bestRec)}flash('Best lap',fmt(lap))}
       else flash(fmt(lap),'+'+(lap-k.best).toFixed(3))}
     else if(k.best==null||lap<k.best)k.best=lap;
-    if(isRace()&&k.lap>=raceLapsN()&&!k.finished){k.finished=true;k.finishT=mode==='online'?t-NET.goSim:t}}
+    if(isRace()&&k.lap>=raceLapsN()&&!k.finished){k.finished=true;k.finishT=mode==='online'?t-NET.goSim:t}
+    if(mode==='practice'&&k===player&&k.lap>=raceLaps&&!k.finished){k.finished=true;k.finishT=t;flash('Chequered flag',raceLaps+' laps done · return to the pits');note('Session over · cool-down lap, then stop in the pits',8)}}
   k.lapStart=t;k.cp=0;k.secStart=t;if(k===player){curRec=[];[...$('sectors').children].forEach(e=>e.className='')}}
 function sectorDone(k,n){const st=simTime-k.secStart;k.sec[n]=st;k.secStart=simTime;
   if(k===player&&k.lapStart!==null){const el=$('sectors').children[n];const b=bestSec[n];el.className=b==null||st<b-0.001?'best':st<b+0.15?'good':'slow'}}
@@ -1000,9 +1006,9 @@ function physics(dt){simTime+=dt;
   const go=raceState==='go';
   const form=raceState==='formation';
   for(const k of karts){if(k.remote)continue;const bz=C.bumpAt(BUMPS,k.x,k.y);k.bumpG=bz.g;k.bumpH=bz.h;k.vLim=PIT.isPit(k.x,k.y)?6:0;
-    if(k.ai){if(k.ai.parked){k.throttle=0;k.brake=1;k.steer=0}else if((go||form)&&(go||k.ai.released)){if(k.finished&&!k.ai.formation&&!k.ai.path){k.ai.formation=true}
+    if(k.ai){k.hold=false;if(k.ai.parked){k.throttle=0;k.brake=1;k.steer=0;k.hold=true}else if((go||form)&&(go||k.ai.released)){if(k.finished&&!k.ai.formation&&!k.ai.path){k.ai.formation=true}
         if(k.finished&&k.ai.formation&&!k.ai.path&&!k.ai.pitIn){let d=PIT.entryS-k.s;if(d<-LEN/2)d+=LEN;if(d>3&&d<14){k.ai.path=PIT.inn(k.gridSlot||0);k.ai.pi=0;k.ai.pathV=6;k.ai.pathStop=true;k.ai.pitIn=true}}
-        C.driveAI(k,k.ai,tr,line,PROF[kclass],karts,dt)}else{k.throttle=0;k.brake=1;k.steer=0}}
+        C.driveAI(k,k.ai,tr,line,PROF[kclass],karts,dt)}else{k.throttle=0;k.brake=1;k.steer=0;k.hold=true}}
     C.stepKart(k,dt);const hit=C.collideWalls(k,tr);if(k===player&&hit>1.2)AudioK.thump(hit);
     if(k.ai){if(Math.abs(k.vx)<.6&&go&&!k.finished){k.stuck+=dt;if(k.stuck>2){const i=k.hint;place(k,{x:tr.x[i],y:tr.y[i],psi:Math.atan2(tr.ty[i],tr.tx[i]),i});k.ai.li=null;k.vx=3;k.slide=0;k.stuck=0}}else k.stuck=0}}
   if(karts.length>1){C.collideKarts(karts);if(player.bump>1.5)AudioK.thump(player.bump);for(const k of karts)k.bump=0;C.slipstream(karts,dt)}
@@ -1089,7 +1095,7 @@ function hud(dt){const k=player;$('spd').textContent=Math.round(Math.abs(k.vx)*2
   if(mode==='practice'&&bestRec&&k.lapStart!==null&&k.s>5&&k.s<LEN-5){const R=bestRec.t,t=simTime-k.lapStart;let lo=0,hi=R.length/4-1;while(lo<hi){const m=(lo+hi+1)>>1;if(R[m*4+3]<=k.s)lo=m;else hi=m-1}
     const d=t-lo/30;const el=$('delta');el.textContent=(d>=0?'+':'')+d.toFixed(2);el.className=d<0?'neg':'pos'}
   if(isRace()){$('posBig').textContent='P'+(standings().indexOf(k)+1)+'/'+karts.length;$('lapTxt').textContent=k.finished?'FINISHED':k.lapStart===null?'GRID':'LAP '+Math.min(raceLapsN(),k.lap+1)+'/'+raceLapsN()}
-  else{$('posBig').textContent=k.lapStart===null?'–':'L'+(k.lap+1);$('lapTxt').textContent=k.lapStart===null?'OUT LAP':'PRACTICE'}
+  else{$('posBig').textContent=k.lapStart===null?'–':'L'+(k.lap+1);$('lapTxt').textContent=k.finished?'FINISHED':k.lapStart===null?'OUT LAP':'LAP '+Math.min(raceLaps,k.lap+1)+'/'+raceLaps}
   if(raceState==='countdown'){const n=Math.min(5,Math.floor(countdown));$('lights').querySelectorAll('i').forEach((e,i)=>e.className=i<n?'red':'')}
   else if(isRace()&&raceState==='go'&&simTime-(NET.goSim||0)>2.5)$('lights').hidden=true;
   if(msgT>0){msgT-=dt;if(msgT<=0)$('msg').innerHTML=''}

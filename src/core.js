@@ -163,7 +163,8 @@
       if (v > 0.35) { F -= brk * kp.brakeMax * bg; k.revT = 0; }
       else {
         k.revT = (k.revT || 0) + dt;
-        if (k.revT > 0.12 && thr < 0.05) { k.reversing = true; if (v > -kp.vRev) F -= brk * kp.revForce; }
+        if (k.hold) F -= kp.brakeMax * Math.max(-1, Math.min(1, v * 4)); // parked: hold still, never reverse
+        else if (k.revT > 0.12 && thr < 0.05) { k.reversing = true; if (v > -kp.vRev) F -= brk * kp.revForce; }
         else if (v > 0) { k.vx = 0; }
       }
     } else k.revT = 0;
