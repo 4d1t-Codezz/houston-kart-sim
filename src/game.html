@@ -98,6 +98,7 @@ details ul{padding-left:18px;margin:8px 0} kbd{font:600 12px var(--mono);backgro
   <div class="lbl">Lap time</div><div id="cur">0:00.000</div>
   <div class="row"><span>Last</span><span id="last">–</span></div>
   <div class="row"><span>Best</span><span id="best">–</span></div>
+  <div class="row"><span>Record</span><span id="rec">–</span></div>
   <div class="row"><span>Delta</span><span id="delta">–</span></div>
   <div id="sectors"><i><b>S1</b><span>–</span><em></em></i><i><b>S2</b><span>–</span><em></em></i><i><b>S3</b><span>–</span><em></em></i></div>
 </div>
@@ -780,7 +781,12 @@ function modelKart(color,opt){const LV=opt.liv||{base:hex(color),acc:hex(color),
     KG.blob=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})}
   const b=new THREE.Mesh(KG.blobG||(KG.blobG=new THREE.PlaneGeometry(2.3,1.75)),KG.blob);b.rotation.x=-Math.PI/2;b.position.y=.004;b.renderOrder=1;g.add(b);
   g.userData={tailM:TAILM,PU,wheels,color,body,rim,hands:[],up:[],fore:[],elb:[],sh:[],head,drv,ghost:false,model:true,lastL:null,lastR:null};scene.add(g);return g}
-function kartMesh(color,ghost,opt={}){if(KM&&!ghost)return modelKart(color,opt);const KGx=kartGeo(),M=shared(),g=new THREE.Group(),body=new THREE.Group();g.add(body);const autoNum=[118,63,7,24,41,92,15,88,33,5,71,12][kartNo++%12];
+function kartMesh(color,ghost,opt={}){if(KM&&ghost){const g=modelKart(0xffffff,{liv:{base:'#dff3ff',acc:'#19c3ff',helm:'#f2f2f2',helmA:'#19c3ff',suit:'#dff3ff'}});
+    const gm=MAT.ghostM||(MAT.ghostM=new THREE.MeshStandardMaterial({color:0xbfe8ff,emissive:0x1a8fd0,emissiveIntensity:.45,roughness:.4,transparent:true,opacity:.34,depthWrite:false}));
+    const inDrv=new Set();g.userData.drv.traverse(m=>inDrv.add(m));
+    g.traverse(m=>{if(!m.isMesh)return;if(m.material===KG.blob){m.visible=false;return}m.castShadow=false;m.receiveShadow=false;m.renderOrder=3;
+      if(inDrv.has(m)){const q=m.material;q.transparent=true;q.opacity=.34;q.depthWrite=false;if(q.emissive){q.emissive.setHex(0x1a8fd0);q.emissiveIntensity=.45}}else m.material=gm});g.userData.ghost=true;return g}
+  if(KM&&!ghost)return modelKart(color,opt);const KGx=kartGeo(),M=shared(),g=new THREE.Group(),body=new THREE.Group();g.add(body);const autoNum=[118,63,7,24,41,92,15,88,33,5,71,12][kartNo++%12];
   const LV=opt.liv||{base:hex(color),acc:hex(color),style:'carbon',num:autoNum,helm:autoNum%2?'#f2f2f2':'#141518',helmA:hex(color),hd:['stripes','flames','checker','split'][autoNum%4],suit:hex(color)};const num=+LV.num||autoNum;
   const op=ghost?{transparent:true,opacity:.3,depthWrite:false}:{};const T=m=>ghost?Object.assign(m.clone(),op):m;
   const paint=new THREE.MeshPhysicalMaterial(Object.assign({color:ghost?color:0xffffff,map:ghost?null:livery2(Object.assign({},LV,{num})),roughness:LV.style==='stealth'?.55:.3,metalness:0,clearcoat:LV.style==='stealth'?.3:.9,clearcoatRoughness:.15},op));
@@ -885,7 +891,12 @@ function slotPath(k,g){const tx=Math.cos(g.psi),ty=Math.sin(g.psi);const pts=[[k
   const X=[],Y=[];for(let i=0;i<pts.length-1;i++){const [ax,ay]=pts[i],[bx,by]=pts[i+1],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/.7));for(let j=0;j<n;j++){X.push(ax+(bx-ax)*j/n);Y.push(ay+(by-ay)*j/n)}}X.push(g.x);Y.push(g.y);return{x:X,y:Y}}
 function place(k,g){k.x=g.x;k.y=g.y;k.psi=g.psi;k.vx=k.vy=k.r=0;k.slide=0;k.draft=0;k.delta=0;k.hint=g.i;const p=C.project(tr,k.x,k.y,g.i,8,8);k.s=p.s;k.prevS=p.s;k.lat=p.lat}
 function clearKarts(){for(const k of karts)scene.remove(k.mesh);karts=[];if(ghostMesh){scene.remove(ghostMesh);ghostMesh=null}}
-let bestRec=null,curRec=[],bestSec=[null,null,null];const SES={best:[null,null,null],popT:0};
+let bestRec=null,curRec=[],bestSec=[null,null,null];
+// The best lap on the track (this kart class and direction), whoever drove it: its sector times are what your sectors
+// are measured against, its path is the ghost, and the live delta counts against it.
+let TB=null;const TBKEY=()=>'hks-trackbest-v16'+(REV?'r':'')+'-'+kclass;
+function loadTB(){const a=store.get(TBKEY()),b=store.get('hks-ghost-v16'+(REV?'r':'')+'-'+kclass);const c=[a,b&&b.t&&b.sec?Object.assign({name:'You'},b):null].filter(r=>r&&r.t&&r.lap&&r.sec);TB=c.sort((x,y)=>x.lap-y.lap)[0]||null;showTB()}
+function showTB(){$('rec').innerHTML=TB?fmt(TB.lap)+' <small style="color:var(--dim)">'+String(TB.name||'').replace(/[<>&]/g,'').split(' ').pop().slice(0,8).toUpperCase()+'</small>':'–'}const SES={best:[null,null,null],popT:0};
 function setup(){clearKarts();PIT.nb=0;const kp=C.KARTS[kclass];simTime=0;raceDone=false;
   SLOTMARK.visible=false;FORM.on=false;
   if(mode==='practice'){player=makeEntry(kp,COLORS[0],false,0,'You',GARAGE);karts=[player];placeBox(player,2);player.leftPit=false;raceState='go';
@@ -901,7 +912,7 @@ function setup(){clearKarts();PIT.nb=0;const kp=C.KARTS[kclass];simTime=0;raceDo
     for(let j=0;j<6;j++){const k=j===slot?player:ais[a++];k.gridSlot=j;placeBox(k,j);karts.push(k);if(k.ai){k.ai.released=false;k.ai.parked=false}}
     raceState='formation';FORM.on=true;FORM.t=0;FORM.next=0;FORM.allParkedT=null;FORM.ready=false;countdown=0;bestRec=null;bestSec=[null,null,null];
     const gs=GRID[slot];SLOTMARK.position.set(gs.x,.012,-gs.y);SLOTMARK.rotation.z=gs.psi;SLOTMARK.visible=true;note('Pit lane · leave after the kart ahead, then follow the field round');SLOTMARK.visible=false;}
-  curRec=[];$('last').textContent='–';$('best').textContent=fmt(player.best);$('delta').textContent='–';$('delta').className='';
+  loadTB();for(const k of karts)k.rec=[];curRec=[];$('last').textContent='–';$('best').textContent=fmt(player.best);$('delta').textContent='–';$('delta').className='';
   SES.best=mode==='practice'?bestSec.slice():[null,null,null];SES.popT=0;$('secPop').hidden=true;$('ivl').hidden=true;
   [...$('sectors').children].forEach(e=>{e.className='';e.querySelector('span').textContent='–';e.querySelector('em').textContent=''})}
 
@@ -1042,18 +1053,20 @@ function netRemotes(dt){if(mode!=='online')return;const now=performance.now()-11
     const L=q.last;k.lap=L.lap;k.s=L.s;k.lapStart=L.ls?0:null;k.finished=!!L.f;k.finishT=L.ft;k.best=L.b;if(L.n)k.name=L.n}}
 function onLine(k){const t=simTime;
   if(k.lapStart!==null&&k.cp===3){const lap=t-k.lapStart;k.laps.push(lap);k.lap++;
+    if(!k.remote&&k.rec&&k.rec.length/4>=lap*30-3&&k.sec.every(v=>v!=null)&&(TB==null||lap<TB.lap)){const nm=k===player?(NET.name||'You'):k.name;
+      TB={lap,t:k.rec.slice(),sec:k.sec.slice(),name:nm};store.set(TBKEY(),TB);showTB();if(k!==player)note('Track record · '+nm+' '+fmt(lap),4)}
     if(k===player){$('last').textContent=fmt(lap);const isBest=k.best==null||lap<k.best;
       if(isBest){k.best=lap;$('best').textContent=fmt(lap);NET.submit(kclass,lap);if(mode==='practice'){bestRec={lap,t:curRec.slice(),sec:k.sec.slice()};bestSec=k.sec.slice();store.set('hks-ghost-v16'+(REV?'r':'')+'-'+kclass,bestRec)}flash('Best lap',fmt(lap))}
       else flash(fmt(lap),'+'+(lap-k.best).toFixed(3))}
     else if(k.best==null||lap<k.best)k.best=lap;
     if(isRace()&&k.lap>=raceLapsN()&&!k.finished){k.finished=true;k.finishT=mode==='online'?t-NET.goSim:t}
     if(mode==='practice'&&k===player&&k.lap>=raceLaps&&!k.finished){k.finished=true;k.finishT=t;flash('Chequered flag',raceLaps+' laps done · return to the pits');note('Session over · cool-down lap, then stop in the pits',8)}}
-  k.lapStart=t;k.cp=0;k.secStart=t;if(k===player){curRec=[];[...$('sectors').children].forEach(e=>e.classList.add('old'))}}
-// F1-style sectors: purple = fastest of anyone this session (in practice: your all-time best), green = your personal best,
-// yellow = slower; the number under each time is the gap to your previous best for that sector
+  k.lapStart=t;k.cp=0;k.secStart=t;k.rec=[];if(k===player){curRec=[];[...$('sectors').children].forEach(e=>e.classList.add('old'))}}
+// F1-style sectors, measured against the sectors of the track record lap: the number is how much faster (−) or slower (+)
+// you were; purple = quicker than the record lap's sector, green = your best this session, yellow = slower
 function sectorDone(k,n){const st=simTime-k.secStart;k.sec[n]=st;k.secStart=simTime;if(k.lapStart===null)return;
   const pb=k.pb[n],ov=SES.best[n],isOv=ov==null||st<ov-1e-4,isPb=pb==null||st<pb-1e-4;if(isPb)k.pb[n]=st;if(isOv)SES.best[n]=st;
-  if(k!==player)return;const ref=pb!=null?pb:mode==='practice'?ov:null,d=ref==null?null:st-ref,cls=isOv?'best':isPb?'good':'slow';
+  if(k!==player)return;const ref=TB?TB.sec[n]:null,d=ref==null?null:st-ref,cls=d!=null?(d<0?'best':isPb?'good':'slow'):isOv?'best':isPb?'good':'slow';
   const el=$('sectors').children[n],ds=d==null?'':(d<0?'−':'+')+Math.abs(d).toFixed(3);el.className=cls;el.querySelector('span').textContent=st.toFixed(3);el.querySelector('em').textContent=ds;
   const p=$('secPop');p.className='hud pane '+cls;p.innerHTML='<b>SECTOR '+(n+1)+'</b><span>'+st.toFixed(3)+'</span><em>'+(ds||(isOv?'FASTEST':''))+'</em>';p.hidden=false;SES.popT=3}
 function timing(k){const s=k.s,L=LEN;
@@ -1116,6 +1129,7 @@ function physics(dt){simTime+=dt;
   if(running&&player.leftPit&&PIT.inBoxArea(player.x,player.y)&&Math.abs(player.vx)<.5&&raceState==='go'&&(mode==='practice'||(isRace()&&player.finished))){endSession();return}
   if(isRace()&&player.finished&&endT!==null&&simTime-endT>60){endSession();return}
   if(player.lapStart!==null&&mode==='practice'){const n=curRec.length/4;if(simTime-player.lapStart>=n/30)curRec.push(+player.x.toFixed(2),+player.y.toFixed(2),+player.psi.toFixed(3),+player.s.toFixed(1))}
+  for(const k of karts){if(k.remote||k.lapStart===null||raceState!=='go')continue;if(!k.rec)k.rec=[];const n=k.rec.length/4;if(simTime-k.lapStart>=n/30)k.rec.push(+k.x.toFixed(2),+k.y.toFixed(2),+k.psi.toFixed(3),+k.s.toFixed(1))}
   if(isRace()&&!raceDone&&player.finished){raceDone=true;endT=simTime;flash('Chequered flag','P'+(standings().indexOf(player)+1));note('Cool-down lap · return to the pit lane and stop in a box',60)}}
 function endSession(){if(!running)return;note('');if(mode==='practice'){paused=true;const L=player.laps;$('resTitle').textContent='Session complete';
     $('resBody').innerHTML=L.length?L.map((t,i)=>'<tr class="'+(t===player.best?'me':'')+'"><td>Lap '+(i+1)+'</td><td>'+fmt(t)+'</td><td>'+(t===player.best?'best':'+'+(t-player.best).toFixed(3))+'</td></tr>').join(''):'<tr><td>No timed laps this session</td></tr>';
@@ -1167,7 +1181,7 @@ function drawVisor(){const c=$('visor');const show=running&&camMode===0;c.hidden
   g.globalCompositeOperation='source-over'}
 function render(dt){PITPROPS.update();
   for(const k of karts){const m=k.mesh;m.position.set(k.x,0,-k.y);m.rotation.y=k.psi;if(m.userData.tailM){const on=(k.brake>.08&&k.vx>.3)||k.hold;m.userData.tailM.color.setRGB(on?6:.5,on?.3:.03,on?.22:.02)}for(const w of m.userData.wheels){if(w.front)w.piv.rotation.y=k.delta;if(w.axis)w.spin.rotation.x=k.wheelRot;else w.spin.rotation.z=-k.wheelRot}poseKart(k,m)}
-  if(ghostMesh){let show=false;if(bestRec&&player.lapStart!==null&&running){const t=simTime-player.lapStart,i=Math.floor(t*30),R=bestRec.t;
+  if(ghostMesh){let show=false;if(TB&&player.lapStart!==null&&running){const t=simTime-player.lapStart,i=Math.floor(t*30),R=TB.t;
       if((i+2)*4<=R.length){const f=t*30-i,a=i*4,b=a+4;const x=R[a]+(R[b]-R[a])*f,y=R[a+1]+(R[b+1]-R[a+1])*f;let dp=R[b+2]-R[a+2];dp=Math.atan2(Math.sin(dp),Math.cos(dp));
         ghostMesh.position.set(x,0,-y);ghostMesh.rotation.y=R[a+2]+dp*f;show=true}}ghostMesh.visible=show&&GHOSTON}
   if(running&&!paused&&dt)effects(Math.min(dt,.1));
@@ -1196,7 +1210,7 @@ function hud(dt){const k=player;$('spd').textContent=Math.round(Math.abs(k.vx)*2
   $('thrB').style.height=(k.throttle*100)+'%';$('brkB').style.height=(k.brake*100)+'%';$('steerB').style.left=(30-k.steer*28)+'px';
   $('fLock').className=k.reversing||k.vx<-0.3?'on':'';$('fRegen').className=(k.draft||0)>.25?'on':'';$('spdU').textContent='MPH · '+AudioK.gear;
   $('cur').textContent=k.lapStart===null?'0:00.000':fmt(simTime-k.lapStart);
-  if(mode==='practice'&&bestRec&&k.lapStart!==null&&k.s>5&&k.s<LEN-5){const R=bestRec.t,t=simTime-k.lapStart;let lo=0,hi=R.length/4-1;while(lo<hi){const m=(lo+hi+1)>>1;if(R[m*4+3]<=k.s)lo=m;else hi=m-1}
+  if(TB&&k.lapStart!==null&&k.s>5&&k.s<LEN-5){const R=TB.t,t=simTime-k.lapStart;let lo=0,hi=R.length/4-1;while(lo<hi){const m=(lo+hi+1)>>1;if(R[m*4+3]<=k.s)lo=m;else hi=m-1}
     const d=t-lo/30;const el=$('delta');el.textContent=(d>=0?'+':'')+d.toFixed(2);el.className=d<0?'neg':'pos'}
   if(isRace()){$('posBig').textContent='P'+(standings().indexOf(k)+1)+'/'+karts.length;$('lapTxt').textContent=k.finished?'FINISHED':k.lapStart===null?'GRID':'LAP '+Math.min(raceLapsN(),k.lap+1)+'/'+raceLapsN()}
   else{$('posBig').textContent=k.lapStart===null?'–':'L'+(k.lap+1);$('lapTxt').textContent=k.finished?'FINISHED':k.lapStart===null?'OUT LAP':'LAP '+Math.min(raceLaps,k.lap+1)+'/'+raceLaps}
