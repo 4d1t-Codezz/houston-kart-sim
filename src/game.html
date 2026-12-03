@@ -895,7 +895,9 @@ let bestRec=null,curRec=[],bestSec=[null,null,null];
 // The best lap on the track (this kart class and direction), whoever drove it: its sector times are what your sectors
 // are measured against, its path is the ghost, and the live delta counts against it.
 let TB=null;const TBKEY=()=>'hks-trackbest-v16'+(REV?'r':'')+'-'+kclass;
-function loadTB(){const a=store.get(TBKEY()),b=store.get('hks-ghost-v16'+(REV?'r':'')+'-'+kclass);const c=[a,b&&b.t&&b.sec?Object.assign({name:'You'},b):null].filter(r=>r&&r.t&&r.lap&&r.sec);TB=c.sort((x,y)=>x.lap-y.lap)[0]||null;showTB()}
+function loadTB(){const a=store.get(TBKEY()),b=store.get('hks-ghost-v16'+(REV?'r':'')+'-'+kclass);const c=[a,b&&b.t&&b.sec?Object.assign({name:NET.name||'You',mine:true},b):null].filter(r=>r&&r.t&&r.lap&&r.sec);TB=c.sort((x,y)=>x.lap-y.lap)[0]||null;showTB();
+  const cls=kclass,key=TBKEY();NET.recGet(cls).then(w=>{if(cls!==kclass||key!==TBKEY())return;
+    if(w&&(!TB||w.lap<TB.lap-1e-4)){TB=w;store.set(key,TB);showTB()}else if(TB&&TB.mine&&(!w||TB.lap<w.lap-1e-4))NET.recPut(cls,TB)})}
 function showTB(){$('rec').innerHTML=TB?fmt(TB.lap)+' <small style="color:var(--dim)">'+String(TB.name||'').replace(/[<>&]/g,'').split(' ').pop().slice(0,8).toUpperCase()+'</small>':'–'}const SES={best:[null,null,null],popT:0};
 function setup(){clearKarts();PIT.nb=0;const kp=C.KARTS[kclass];simTime=0;raceDone=false;
   SLOTMARK.visible=false;FORM.on=false;
@@ -1031,6 +1033,10 @@ const NET=(()=>{const cfg=window.HKS_ONLINE;let sb=null;try{if(cfg&&cfg.url&&cfg
   const N={on:!!sb,id,name:store.get('hks-name')||'',room:null,ch:null,members:[],host:false,startAt:0,slots:null,cls:'adult',remote:new Map(),lastSend:0,goSim:0,onChange:null,onStart:null,
     async top(cls){if(!sb)return null;const {data,error}=await sb.from('leaderboard').select('player,name,lap_ms').eq('track',TRACK).eq('kart_class',cls).order('lap_ms',{ascending:true}).limit(10);if(error)throw error;return data},
     async rank(cls,ms){if(!sb)return null;const {count,error}=await sb.from('leaderboard').select('player',{count:'exact',head:true}).eq('track',TRACK).eq('kart_class',cls).lt('lap_ms',ms);if(error)return null;return(count||0)+1},
+    // shared track record: the fastest lap per direction and class, with its sectors and path (the server only takes a faster one)
+    async recGet(cls){if(!sb)return null;try{const {data,error}=await sb.from('record_laps').select('name,lap_ms,sec,path').eq('track',TRACK).eq('kart_class',cls).order('lap_ms',{ascending:true}).limit(1);
+      if(error||!data||!data[0])return null;const r=data[0];return{lap:r.lap_ms/1000,t:r.path,sec:r.sec,name:r.name,world:true}}catch(e){return null}},
+    async recPut(cls,R){if(!sb||!N.name||!R||!R.t||!R.sec)return false;try{const {error}=await sb.from('record_laps').insert({player:id,name:N.name.slice(0,16),track:TRACK,kart_class:cls,lap_ms:Math.round(R.lap*1000),sec:R.sec.map(v=>+v.toFixed(3)),path:R.t});return!error}catch(e){return false}},
     async submit(cls,sec){if(!sb||!N.name)return;const lap_ms=Math.round(sec*1000);if(lap_ms<20000||lap_ms>180000)return;try{await sb.from('laps').insert({player:id,name:N.name.slice(0,16),kart_class:cls,lap_ms,track:TRACK})}catch(e){}},
     join(code){if(!sb)return;N.leave();code=(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)||'LOBBY';N.room=code;N.status='connecting';
       const ch=sb.channel('hks-'+TRACK+'-'+code,{config:{broadcast:{self:false},presence:{key:id}}});N.ch=ch;N.joinedAt=Date.now();
@@ -1054,7 +1060,7 @@ function netRemotes(dt){if(mode!=='online')return;const now=performance.now()-11
 function onLine(k){const t=simTime;
   if(k.lapStart!==null&&k.cp===3){const lap=t-k.lapStart;k.laps.push(lap);k.lap++;
     if(!k.remote&&k.rec&&k.rec.length/4>=lap*30-3&&k.sec.every(v=>v!=null)&&(TB==null||lap<TB.lap)){const nm=k===player?(NET.name||'You'):k.name;
-      TB={lap,t:k.rec.slice(),sec:k.sec.slice(),name:nm};store.set(TBKEY(),TB);showTB();if(k!==player)note('Track record · '+nm+' '+fmt(lap),4)}
+      TB={lap,t:k.rec.slice(),sec:k.sec.slice(),name:nm,mine:k===player};store.set(TBKEY(),TB);showTB();if(k===player)NET.recPut(kclass,TB);else note('Track record · '+nm+' '+fmt(lap),4)}
     if(k===player){$('last').textContent=fmt(lap);const isBest=k.best==null||lap<k.best;
       if(isBest){k.best=lap;$('best').textContent=fmt(lap);NET.submit(kclass,lap);if(mode==='practice'){bestRec={lap,t:curRec.slice(),sec:k.sec.slice()};bestSec=k.sec.slice();store.set('hks-ghost-v16'+(REV?'r':'')+'-'+kclass,bestRec)}flash('Best lap',fmt(lap))}
       else flash(fmt(lap),'+'+(lap-k.best).toFixed(3))}

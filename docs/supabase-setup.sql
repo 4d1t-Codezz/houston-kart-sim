@@ -23,3 +23,27 @@ create or replace view public.leaderboard with (security_invoker = on) as
   order by track, kart_class, player, lap_ms asc, created_at asc;
 grant select on public.leaderboard to anon;
 -- Live races use Supabase Realtime broadcast/presence channels; no tables are needed for those.
+
+-- Shared track records (v1.6.2): the fastest lap per track direction and kart class, with its sector times and
+-- its path (x, y, heading, distance at 30 Hz) so everyone's ghost and sector deltas use the same record lap.
+-- A new row is only accepted if it beats the current record, and the path length has to match the lap time.
+create table if not exists public.record_laps (
+  id bigint generated always as identity primary key,
+  player text not null check (char_length(player) between 4 and 16),
+  name text not null check (char_length(name) between 1 and 16),
+  track text not null check (track in ('houston-v16', 'houston-v16r')),
+  kart_class text not null check (kart_class in ('adult', 'junior', 'drift')),
+  lap_ms integer not null check (lap_ms between 20000 and 180000),
+  sec jsonb not null check (jsonb_typeof(sec) = 'array' and jsonb_array_length(sec) = 3),
+  path jsonb not null check (jsonb_typeof(path) = 'array' and jsonb_array_length(path) between lap_ms * 0.115 and lap_ms * 0.125),
+  created_at timestamptz not null default now()
+);
+create index if not exists record_laps_best on public.record_laps (track, kart_class, lap_ms);
+alter table public.record_laps enable row level security;
+drop policy if exists "anyone can read records" on public.record_laps;
+create policy "anyone can read records" on public.record_laps for select to anon using (true);
+drop policy if exists "only a faster lap can be added" on public.record_laps;
+create policy "only a faster lap can be added" on public.record_laps for insert to anon with check (
+  lap_ms < coalesce((select min(r.lap_ms) from public.record_laps r
+                     where r.track = record_laps.track and r.kart_class = record_laps.kart_class), 2147483647));
+grant select, insert on public.record_laps to anon;
