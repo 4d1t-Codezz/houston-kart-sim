@@ -4,13 +4,15 @@
   const G = 9.81;
   const KARTS = {
     adult: { name: 'Adult', mass: 245, Iz: 52, L: 1.05, power: 14900, fMax: 1250, vMax: 15.65, regen: 300,
-      brakeMax: 2400, vRev: 5.5, revForce: 1700, grip: 1.95, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018 },
+      brakeMax: 3300, vRev: 5.5, revForce: 1700, grip: 2.1, gripHi: 1.55, gripV0: 13, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018 },
     drift: { name: 'Drift', mass: 240, Iz: 50, L: 1.05, power: 12500, fMax: 1150, vMax: 13.4, regen: 200,
       brakeMax: 2050, vRev: 5, revForce: 1600, grip: 1.35, yawResp: 9, latGrip: 13, steerMax: 0.7, steerFade: 1000, cda: 0.62, crr: 0.016, drift: true, muF: 1.5, muR: 1.4 },
     junior: { name: 'Junior', mass: 190, Iz: 40, L: 1.0, power: 4500, fMax: 720, vMax: 8.94, regen: 200,
-      brakeMax: 1850, vRev: 4, revForce: 1300, grip: 1.95, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.5, crr: 0.018 },
+      brakeMax: 2550, vRev: 4, revForce: 1300, grip: 2.1, gripHi: 1.85, gripV0: 7, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.5, crr: 0.018 },
   };
   const wrap = (i, n) => ((i % n) + n) % n;
+  // Tyre grip falls off with speed: lots of bite at hairpin speeds, much less near top speed (kp.grip -> kp.gripHi).
+  function gripAt(kp, v) { if (kp.gripHi == null) return kp.grip; const v0 = kp.gripV0 || 5, t = Math.min(1, Math.max(0, (Math.abs(v) - v0) / (kp.vMax - v0))); return kp.grip + (kp.gripHi - kp.grip) * Math.pow(t, kp.gripPow || 1); }
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   function curvature3(ax, ay, bx, by, cx, cy) {
     const d1x = bx - ax, d1y = by - ay, d2x = cx - bx, d2y = cy - by;
@@ -106,9 +108,9 @@
       ds[i] = Math.hypot(px[b] - px[i], py[b] - py[i]); k[i] = curvature3(px[a], py[a], px[i], py[i], px[b], py[b]);
     }
     for (let i = 0; i < N; i++) ks[i] = (k[wrap(i - 1, N)] + 2 * k[i] + k[wrap(i + 1, N)]) / 4;
-    const mu = kp.grip * muScale, m = kp.mass;
-    for (let i = 0; i < N; i++) v[i] = Math.min(kp.vMax, Math.sqrt((mu * G) / Math.max(Math.abs(ks[i]), 1e-5)));
-    const ell = (vv, i) => Math.sqrt(Math.max(0, 1 - Math.min(1, (vv * vv * Math.abs(ks[i])) / (mu * G)) ** 2));
+    const m = kp.mass, muAt = (vv) => gripAt(kp, vv) * muScale;
+    for (let i = 0; i < N; i++) { const kk = Math.max(Math.abs(ks[i]), 1e-5); let vv = kp.vMax; for (let it = 0; it < 6; it++) vv = Math.min(kp.vMax, Math.sqrt((muAt(vv) * G) / kk)); v[i] = vv; }
+    const ell = (vv, i) => Math.sqrt(Math.max(0, 1 - Math.min(1, (vv * vv * Math.abs(ks[i])) / (muAt(vv) * G)) ** 2));
     const res = (vv) => (0.6 * kp.cda * vv * vv + kp.crr * m * G) / m;
     for (let pass = 0; pass < 3; pass++) {
       for (let i = 0; i < N; i++) {
@@ -217,7 +219,7 @@
     if (thr < 0.05 && brk < 0.05 && av > 0.5) F -= Math.sign(v) * kp.regen; // lift-off regen
     F -= 0.6 * kp.cda * (1 - 0.45 * dr) * v * av + (av > 0.05 ? kp.crr * m * G * Math.sign(v) : 0);
     const ax = F / m;
-    const gmax = kp.grip * G * (0.8 + 0.2 * bg);
+    const gmax = gripAt(kp, v) * G * (0.8 + 0.2 * bg);
     const fc = Math.sqrt(Math.max(0.6, 1 - (ax / gmax) ** 2));
     const rWant = (k.vx * Math.tan(k.delta)) / L;
     const rMax0 = (gmax * fc) / Math.max(av, 0.5);

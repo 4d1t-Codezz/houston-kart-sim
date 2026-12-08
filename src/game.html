@@ -341,7 +341,7 @@ const PITSTALL=[{xa:41.9,xb:48.2,za:41.5,zb:61.5,xc:45.1},{xa:44.2,xb:48.2,za:19
    dd[o]=255*(or+(v-or)*w);dd[o+1]=255*(og+(v*1.0-og)*w);dd[o+2]=255*(ob+(v*1.035-ob)*w);dd[o+3]=255}
  for(let i=0;i<FW*FH;i++){const o=i*4;if(FIELD.blue[i]&&!FIELD.road[i]){em.data[o]=10;em.data[o+1]=120;em.data[o+2]=230}em.data[o+3]=255}
  g.putImageData(im,0,0);ge.putImageData(em,0,0);
- const toPx=(x,y)=>[((x-FLOOR.x0)/FLOOR.res)*R2,((-y-FLOOR.z0)/FLOOR.res)*R2],sc=R2/FLOOR.res,P=PROF.adult,gm=C.KARTS.adult.grip*9.81;
+ const toPx=(x,y)=>[((x-FLOOR.x0)/FLOOR.res)*R2,((-y-FLOOR.z0)/FLOOR.res)*R2],sc=R2/FLOOR.res,P=PROF.adult,gm=C.KARTS.adult.gripHi*9.81;
  g.lineCap='round';g.lineJoin='round';
  const load=i=>Math.min(1,Math.abs(P.k[i])*P.v[i]*P.v[i]/gm+Math.max(0,(P.v[i]-P.v[C.wrap(i+3,N)]))*.35);
  const strokeLine=(off,wid,alpha,col)=>{for(let i=0;i<N;i+=6){g.beginPath();let a=0;for(let j=0;j<=6;j++){const q=C.wrap(i+j,N),[X,Y]=toPx(line.x[q]+line.nx[q]*off,line.y[q]+line.ny[q]*off);j?g.lineTo(X,Y):g.moveTo(X,Y);a+=load(q)}
