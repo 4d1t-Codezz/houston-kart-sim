@@ -4,11 +4,11 @@
   const G = 9.81;
   const KARTS = {
     adult: { name: 'Adult', mass: 245, Iz: 52, L: 1.05, power: 14900, fMax: 1250, vMax: 15.65, regen: 300,
-      brakeMax: 2900, vRev: 5.5, revForce: 1700, grip: 2.1, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018 },
+      brakeMax: 2400, vRev: 5.5, revForce: 1700, grip: 1.95, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018 },
     drift: { name: 'Drift', mass: 240, Iz: 50, L: 1.05, power: 12500, fMax: 1150, vMax: 13.4, regen: 200,
-      brakeMax: 2500, vRev: 5, revForce: 1600, grip: 1.45, yawResp: 9, latGrip: 13, steerMax: 0.7, steerFade: 1000, cda: 0.62, crr: 0.016, drift: true, muF: 1.6, muR: 1.5 },
+      brakeMax: 2050, vRev: 5, revForce: 1600, grip: 1.35, yawResp: 9, latGrip: 13, steerMax: 0.7, steerFade: 1000, cda: 0.62, crr: 0.016, drift: true, muF: 1.5, muR: 1.4 },
     junior: { name: 'Junior', mass: 190, Iz: 40, L: 1.0, power: 4500, fMax: 720, vMax: 8.94, regen: 200,
-      brakeMax: 2200, vRev: 4, revForce: 1300, grip: 2.1, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.5, crr: 0.018 },
+      brakeMax: 1850, vRev: 4, revForce: 1300, grip: 1.95, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.5, crr: 0.018 },
   };
   const wrap = (i, n) => ((i % n) + n) % n;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -220,11 +220,14 @@
     const gmax = kp.grip * G * (0.8 + 0.2 * bg);
     const fc = Math.sqrt(Math.max(0.6, 1 - (ax / gmax) ** 2));
     const rWant = (k.vx * Math.tan(k.delta)) / L;
-    const rMax = (gmax * fc) / Math.max(av, 0.5);
+    const rMax0 = (gmax * fc) / Math.max(av, 0.5);
+    const over = Math.abs(rWant) / Math.max(rMax0, 1e-6) - 1;
+    // Turn in too fast and the fronts slide: they grip a little less (you run wide) and only scrub a little speed,
+    // so you have to brake before the corner instead of letting the corner slow you down.
+    const rMax = rMax0 * (over > 0 ? 1 - 0.12 * Math.min(1, over * 2) : 1);
     const rT = clamp(rWant, -rMax, rMax);
-    k.under = Math.abs(rWant) > rMax * 1.02 && av > 3;
-    const over = Math.abs(rWant) / Math.max(rMax, 1e-6) - 1;
-    if (over > 0 && av > 2) { const sc = Math.sign(v) * m * G * 0.45 * Math.min(1, over * 1.5); k.vx -= (sc / m) * dt; }
+    k.under = over > 0.02 && av > 3;
+    if (over > 0 && av > 2) { const sc = Math.sign(v) * m * G * 0.15 * Math.min(1, over * 1.5); k.vx -= (sc / m) * dt; }
     // rear breakaway
     const brkF = v > 0.35 ? brk : 0;
     const rearCap = gmax * (kp.drift ? (0.74 - 0.18 * thr) : 1) * (1 - 0.5 * brkF) * (0.72 + 0.28 * bg);
@@ -495,8 +498,8 @@
       vt = Math.min(vt, aSpd + clamp(gap * 1.3, -3, 7) - (close > 0 && gap < close * 0.7 ? close * 0.6 : 0));
       if (aSpd < 1.5) vt = Math.max(vt, 1.3); } // kart ahead stopped/stuck: creep on and nudge past rather than queue
     if (yieldTo) vt = Math.min(vt, Math.max(2.5, Math.hypot(yieldTo.vx, yieldTo.vy) - (squeezed ? 1.4 : 0.7)));
-    if (ai.formation && ai.roll) { vt = Math.min(prof.v[p.i] * 0.62, ai.roll.v); if (!ai.roll.lead && ahead && gapA < 2.6 && Math.abs(aLat - myLat) < 1.3) vt = Math.min(vt, aSpd * 0.85); if (yieldTo && !ai.roll.lead) vt = Math.min(vt, Math.hypot(yieldTo.vx, yieldTo.vy) - 0.5); ai.offTarget = ai.roll.off; ai.wander = 0; }
-    else if (ai.formation) { vt = Math.min(vt, prof.v[p.i] * 0.5); if (ahead && gapA < 7) vt = Math.min(vt, aSpd * (gapA < 4.5 ? 0.6 : 0.95)); ai.offTarget = 0; }
+    if (ai.formation && ai.roll) { vt = Math.min(prof.v[p.i] * 0.8, ai.roll.v); if (!ai.roll.lead && ahead && gapA < 2.6 && Math.abs(aLat - myLat) < 1.3) vt = Math.min(vt, aSpd * 0.85); if (yieldTo && !ai.roll.lead) vt = Math.min(vt, Math.hypot(yieldTo.vx, yieldTo.vy) - 0.5); ai.offTarget = ai.roll.off; ai.wander = 0; }
+    else if (ai.formation) { vt = Math.min(vt, prof.v[p.i] * 0.72); if (ahead && gapA < 9) vt = Math.min(vt, aSpd + clamp((gapA - 4.5) * 0.9, -2.5, 2)); ai.offTarget = 0; } // single file at a steady pace, keeping a ~4.5 m gap
     // Proper mistakes, more often for less consistent drivers: braking too late and running wide, missing an apex,
     // a snap of oversteer on the exit, or locking the brakes.
     if (!ai.formation) { ai.mT = (ai.mT || 0) - dt; if (ai.mT <= 0) { ai.mT = 1; if (!ai.mis && spd > 6 && rnd() < (1 - ai.cons) * 0.05 + 0.004) { const r = rnd();

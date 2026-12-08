@@ -239,7 +239,7 @@ const FLOOR=/*FLOOR*/;
 <script>
 function main(FIELD){
 'use strict';
-const C=KartCore, tr=C.buildTrack(TRACK,{x0:FLOOR.x0,z0:FLOOR.z0,res:FLOOR.res,w:FLOOR.w,h:FLOOR.h,d:FIELD.dT}), line=C.racingLineFast(tr,C.KARTS.adult,{iters:9000}), N=tr.N, LEN=tr.length;
+const C=KartCore, tr=C.buildTrack(TRACK,{x0:FLOOR.x0,z0:FLOOR.z0,res:FLOOR.res,w:FLOOR.w,h:FLOOR.h,d:FIELD.dT}), line=C.racingLineFast(tr,C.KARTS.adult,{iters:9000,margin:.8}), N=tr.N, LEN=tr.length;
 tr.cfield={x0:FLOOR.x0,z0:FLOOR.z0,res:FLOOR.res,w:FLOOR.w,h:FLOOR.h,d:FIELD.d}; // collisions: track + pit lane
 const PROF={adult:C.speedProfile(line.x,line.y,C.KARTS.adult),junior:C.speedProfile(line.x,line.y,C.KARTS.junior),drift:C.speedProfile(line.x,line.y,C.KARTS.drift)};
 const $=id=>document.getElementById(id);
@@ -894,15 +894,15 @@ function clearKarts(){for(const k of karts)scene.remove(k.mesh);karts=[];if(ghos
 let bestRec=null,curRec=[],bestSec=[null,null,null];
 // The best lap on the track (this kart class and direction), whoever drove it: its sector times are what your sectors
 // are measured against, its path is the ghost, and the live delta counts against it.
-let TB=null;const TBKEY=()=>'hks-trackbest-v16'+(REV?'r':'')+'-'+kclass;
-function loadTB(){const a=store.get(TBKEY()),b=store.get('hks-ghost-v16'+(REV?'r':'')+'-'+kclass);const c=[a,b&&b.t&&b.sec?Object.assign({name:NET.name||'You',mine:true},b):null].filter(r=>r&&r.t&&r.lap&&r.sec);TB=c.sort((x,y)=>x.lap-y.lap)[0]||null;showTB();
+let TB=null;const TBKEY=()=>'hks-trackbest-v17'+(REV?'r':'')+'-'+kclass;
+function loadTB(){const a=store.get(TBKEY()),b=store.get('hks-ghost-v17'+(REV?'r':'')+'-'+kclass);const c=[a,b&&b.t&&b.sec?Object.assign({name:NET.name||'You',mine:true},b):null].filter(r=>r&&r.t&&r.lap&&r.sec);TB=c.sort((x,y)=>x.lap-y.lap)[0]||null;showTB();
   const cls=kclass,key=TBKEY();NET.recGet(cls).then(w=>{if(cls!==kclass||key!==TBKEY())return;
     if(w&&(!TB||w.lap<TB.lap-1e-4)){TB=w;store.set(key,TB);showTB()}else if(TB&&TB.mine&&(!w||TB.lap<w.lap-1e-4))NET.recPut(cls,TB)})}
 function showTB(){$('rec').innerHTML=TB?fmt(TB.lap)+' <small style="color:var(--dim)">'+String(TB.name||'').replace(/[<>&]/g,'').split(' ').pop().slice(0,8).toUpperCase()+'</small>':'–'}const SES={best:[null,null,null],popT:0};
 function setup(){clearKarts();PIT.nb=0;const kp=C.KARTS[kclass];simTime=0;raceDone=false;
   SLOTMARK.visible=false;FORM.on=false;
   if(mode==='practice'){player=makeEntry(kp,COLORS[0],false,0,'You',GARAGE);karts=[player];placeBox(player,2);player.leftPit=false;raceState='go';
-    const saved=store.get('hks-ghost-v16'+(REV?'r':'')+'-'+kclass);bestRec=saved&&saved.t?saved:null;player.best=bestRec?bestRec.lap:null;bestSec=(bestRec&&bestRec.sec)||[null,null,null];
+    const saved=store.get('hks-ghost-v17'+(REV?'r':'')+'-'+kclass);bestRec=saved&&saved.t?saved:null;player.best=bestRec?bestRec.lap:null;bestSec=(bestRec&&bestRec.sec)||[null,null,null];
     ghostMesh=kartMesh(0xffffff,true);ghostMesh.visible=false}
   else if(mode==='online'){const ids=Object.keys(NET.slots||{}).sort((a,b)=>NET.slots[a]-NET.slots[b]);
     for(const pid of ids){const slot=NET.slots[pid],isP=pid===NET.id,mem=NET.members.find(m=>m.id===pid);const k=makeEntry(kp,COLORS[slot%6],false,0,isP?(NET.name||'You'):((mem&&mem.name)||'Driver'),isP?GARAGE:(mem&&mem.liv)||null);place(k,GRID[slot%6]);if(!isP){k.remote=true;k.netId=pid}karts.push(k);if(isP)player=k}
@@ -928,7 +928,7 @@ for(const [id,key] of [['tL','l'],['tR','r'],['tB','b'],['tG','g']]){const el=$(
   const on=e=>{e.preventDefault();touch[key]=1;el.classList.add('down');AudioK.start()},off=e=>{e.preventDefault();touch[key]=0;el.classList.remove('down')};
   el.addEventListener('pointerdown',on);el.addEventListener('pointerup',off);el.addEventListener('pointercancel',off);el.addEventListener('pointerleave',off)}
 let kThr=0,kBrk=0,kSteer=0;
-function readInput(dt){const k=player;if(window.__autoP){C.driveAI(k,window.__autoP,tr,line,PROF[kclass],karts,dt);return}let thr=0,brk=0,steer=0,analog=false;
+function readInput(dt){const k=player;if(window.__autoP){C.driveAI(k,window.__autoP,tr,line,PROF[kclass],karts,dt);if(window.__autoP.noBrake){k.brake=0;if(k.throttle<.05)k.throttle=0}return}let thr=0,brk=0,steer=0,analog=false;
   let gp=null;try{gp=navigator.getGamepads?[...navigator.getGamepads()].find(g=>g&&g.connected):null}catch(e){}
   if(gp){const rt=gp.buttons[7]?gp.buttons[7].value:0,lt=gp.buttons[6]?gp.buttons[6].value:0,sx=gp.axes[0]||0;
     if(rt>.02||lt>.02||Math.abs(sx)>.08){analog=true;thr=rt;brk=lt;const d=Math.abs(sx)<.06?0:sx;steer=-Math.sign(d)*Math.pow(Math.abs(d),1.4)*(1-0.5*Math.min(1,Math.abs(k.vx)/16))}}
@@ -1029,7 +1029,7 @@ function toggleMute(){const m=AudioK.toggle();$('bMute').textContent=m?'Muted':'
 
 // ---- Online: global leaderboard and live multiplayer through Supabase (off unless the build includes online settings).
 const NET=(()=>{const cfg=window.HKS_ONLINE;let sb=null;try{if(cfg&&cfg.url&&cfg.key&&window.supabase)sb=window.supabase.createClient(cfg.url,cfg.key,{auth:{persistSession:false,autoRefreshToken:false},realtime:{params:{eventsPerSecond:25}}})}catch(e){sb=null}
-  const TRACK='houston-v16'+(REV?'r':''),id=store.get('hks-id')||(()=>{const v='p'+Math.random().toString(36).slice(2,11);store.set('hks-id',v);return v})();
+  const TRACK='houston-v17'+(REV?'r':''),id=store.get('hks-id')||(()=>{const v='p'+Math.random().toString(36).slice(2,11);store.set('hks-id',v);return v})();
   const N={on:!!sb,id,name:store.get('hks-name')||'',room:null,ch:null,members:[],host:false,startAt:0,slots:null,cls:'adult',remote:new Map(),lastSend:0,goSim:0,onChange:null,onStart:null,
     async top(cls){if(!sb)return null;const {data,error}=await sb.from('leaderboard').select('player,name,lap_ms').eq('track',TRACK).eq('kart_class',cls).order('lap_ms',{ascending:true}).limit(10);if(error)throw error;return data},
     async rank(cls,ms){if(!sb)return null;const {count,error}=await sb.from('leaderboard').select('player',{count:'exact',head:true}).eq('track',TRACK).eq('kart_class',cls).lt('lap_ms',ms);if(error)return null;return(count||0)+1},
@@ -1062,7 +1062,7 @@ function onLine(k){const t=simTime;
     if(!k.remote&&k.rec&&k.rec.length/4>=lap*30-3&&k.sec.every(v=>v!=null)&&(TB==null||lap<TB.lap)){const nm=k===player?(NET.name||'You'):k.name;
       TB={lap,t:k.rec.slice(),sec:k.sec.slice(),name:nm,mine:k===player};store.set(TBKEY(),TB);showTB();if(k===player)NET.recPut(kclass,TB);else note('Track record · '+nm+' '+fmt(lap),4)}
     if(k===player){$('last').textContent=fmt(lap);const isBest=k.best==null||lap<k.best;
-      if(isBest){k.best=lap;$('best').textContent=fmt(lap);NET.submit(kclass,lap);if(mode==='practice'){bestRec={lap,t:curRec.slice(),sec:k.sec.slice()};bestSec=k.sec.slice();store.set('hks-ghost-v16'+(REV?'r':'')+'-'+kclass,bestRec)}flash('Best lap',fmt(lap))}
+      if(isBest){k.best=lap;$('best').textContent=fmt(lap);NET.submit(kclass,lap);if(mode==='practice'){bestRec={lap,t:curRec.slice(),sec:k.sec.slice()};bestSec=k.sec.slice();store.set('hks-ghost-v17'+(REV?'r':'')+'-'+kclass,bestRec)}flash('Best lap',fmt(lap))}
       else flash(fmt(lap),'+'+(lap-k.best).toFixed(3))}
     else if(k.best==null||lap<k.best)k.best=lap;
     if(isRace()&&k.lap>=raceLapsN()&&!k.finished){k.finished=true;k.finishT=mode==='online'?t-NET.goSim:t}
@@ -1085,7 +1085,7 @@ function timing(k){const s=k.s,L=LEN;
 const DT=1/240;
 // Rolling start: the field leaves the pits in grid order, follows the pole-sitter round single file, pairs up two by two
 // for the run to the line, and the race goes green the moment the pole kart crosses it. No grid boxes, no standing start.
-const ROLL={pace:7.6,slow:4.6};// the last corner ends ~45 m before the line: single file through it, then pair up on the straight
+const ROLL={pace:10,slow:8};// the last corner ends ~45 m before the line: single file through it, then pair up on the straight
 function sIdx(sv){let lo=0,hi=tr.N-1;sv=((sv%LEN)+LEN)%LEN;while(hi-lo>1){const m=(lo+hi)>>1;if(tr.s[m]<=sv)lo=m;else hi=m}return lo}
 function sDiff(a,b){let d=a-b;if(d>LEN/2)d-=LEN;if(d<-LEN/2)d+=LEN;return d}
 function rollSlot(j,sL,dL){const bl=C.clamp((40-dL)/10,0,1),bs=C.clamp((36-dL)/26,0,1);// lanes first, then the rows close up
@@ -1100,10 +1100,10 @@ function formation(dt){FORM.t+=dt;const ai=karts.filter(k=>k.ai).sort((a,b)=>a.g
   const sL=lead.s,dL=LEN-sL;
   // how far is anyone (you included, once out of the pits) from their slot? the pole kart slows to let the field form up
   let lag=0;for(const k of karts){if(k===lead||(k.ai&&(!k.ai.released||k.ai.path))||(k===player&&!player.leftPit))continue;lag=Math.max(lag,-sDiff(k.s,rollSlot(k.gridSlot,sL,dL).s))}
-  const vLead=FORM.t<150&&(lag>14||(dL<40&&lag>2.5))?(dL<40?5.2:ROLL.slow):ROLL.pace;// on the last straight, ease off until the rows have closed up
+  const vLead=FORM.t<150&&(lag>24||(dL<40&&lag>5))?(dL<40?7:ROLL.slow):ROLL.pace;// on the last straight, ease off until the rows have closed up
   for(const k of ai){if(!k.ai.released||k.ai.path)continue;const sl=rollSlot(k.gridSlot,sL,dL);
     const lineLat=C.project(tr,line.x[k.ai.li??0],line.y[k.ai.li??0],k.hint,6,6).lat;
-    const err=k===lead?0:sDiff(k.s,sl.s);k.ai.roll={lead:k===lead,v:k===lead?vLead:C.clamp(vLead-err*1.2,1.5,vLead+4),off:C.clamp(sl.lat-lineLat,-3.5,3.5)}}
+    const err=k===lead?0:sDiff(k.s,sl.s);k.ai.roll={lead:k===lead,v:k===lead?vLead:C.clamp(vLead-err*1.2,vLead*.6,vLead+4),off:C.clamp(sl.lat-lineLat,-3.5,3.5)}}
   const ps=rollSlot(player.gridSlot,sL,dL),pi=sIdx(ps.s),nx=-tr.ty[pi],ny=tr.tx[pi];
   SLOTMARK.position.set(tr.x[pi]+nx*ps.lat,.012,-(tr.y[pi]+ny*ps.lat));SLOTMARK.rotation.z=Math.atan2(tr.ty[pi],tr.tx[pi]);SLOTMARK.visible=player.leftPit;
   const off=sDiff(player.s,ps.s);
@@ -1266,7 +1266,7 @@ $('bQuick').onclick=()=>{if(!NET.name){$('dName').focus();return}$('roomCode').v
 async function refreshLB(){$('lbClass').textContent=kclass==='adult'?'Adult':kclass==='junior'?'Junior':'Drift';const body=$('lbBody'),note=$('lbNote');
   if(!NET.on){body.innerHTML='';note.textContent='The world leaderboard is not set up in this build. Your own best laps are still saved on this device.';return}
   note.textContent='Loading…';try{const rows=await NET.top(kclass);body.innerHTML=(rows||[]).map((r,i)=>'<tr class="'+(r.player===NET.id?'me':'')+'"><td>'+(i+1)+'</td><td>'+String(r.name).replace(/[<>&]/g,'')+'</td><td>'+fmt(r.lap_ms/1000)+'</td></tr>').join('')||'';
-    const s=store.get('hks-ghost-v16'+(REV?'r':'')+'-'+kclass);let mine='';if(s&&s.lap){const rk=await NET.rank(kclass,Math.round(s.lap*1000));if(rk)mine=' Your best '+fmt(s.lap)+' ranks #'+rk+'.'}
+    const s=store.get('hks-ghost-v17'+(REV?'r':'')+'-'+kclass);let mine='';if(s&&s.lap){const rk=await NET.rank(kclass,Math.round(s.lap*1000));if(rk)mine=' Your best '+fmt(s.lap)+' ranks #'+rk+'.'}
     note.textContent=(rows&&rows.length?'Best lap per driver, all players.':'No laps yet: set the first one.')+(NET.name?mine:' Enter a driver name to post your laps.')}catch(e){note.textContent='Could not reach the leaderboard right now.'}}
 function setClass(c){kclass=c;for(const [id,v] of [['kAdult','adult'],['kJunior','junior'],['kDrift','drift']])$(id).setAttribute('aria-pressed',c===v?'true':'false');showMyBest()}
 $('kAdult').onclick=()=>setClass('adult');$('kJunior').onclick=()=>setClass('junior');$('kDrift').onclick=()=>setClass('drift');
@@ -1284,7 +1284,7 @@ pick('gUltra','gFast',GFX.ultra);
 $('gUltra').onclick=()=>{if(!GFX.ultra){store.set('hks-gfx','ultra');location.reload()}};$('gFast').onclick=()=>{if(GFX.ultra){store.set('hks-gfx','fast');location.reload()}};
 {const eng=store.get('hks-engine')||'v10';AudioK.setEngine(eng);const bs=[...document.querySelectorAll('#engOpts .opt')];const mark=k=>bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.eng===k?'true':'false'));mark(eng);
  bs.forEach(b=>b.onclick=()=>{const k=b.dataset.eng;AudioK.setEngine(k);store.set('hks-engine',k);mark(k)})}
-function showMyBest(){const s=store.get('hks-ghost-v16'+(REV?'r':'')+'-'+kclass);$('myBest').textContent=s&&s.lap?fmt(s.lap):'–';refreshLB();netUI()}
+function showMyBest(){const s=store.get('hks-ghost-v17'+(REV?'r':'')+'-'+kclass);$('myBest').textContent=s&&s.lap?fmt(s.lap):'–';refreshLB();netUI()}
 function startSession(){HC.psiF=null;endT=null;raceDone=false;setup();running=true;paused=false;camInit=false;camMode=0;$('bCam').textContent=CAMN[0];$('menu').hidden=true;['timing','pos','dash','map','tools'].forEach(id=>$(id).hidden=false);
   let coarse=false;try{coarse=matchMedia('(pointer:coarse)').matches}catch(e){}$('touch').hidden=!coarse;
   $('lights').hidden=!isRace()||FORM.on;$('lights').querySelectorAll('i').forEach(i=>i.className='');resize();AudioK.start();

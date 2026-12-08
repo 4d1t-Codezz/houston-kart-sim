@@ -31,7 +31,7 @@ create table if not exists public.record_laps (
   id bigint generated always as identity primary key,
   player text not null check (char_length(player) between 4 and 16),
   name text not null check (char_length(name) between 1 and 16),
-  track text not null check (track in ('houston-v16', 'houston-v16r')),
+  track text not null check (track ~ '^houston-v[0-9]+r?$'),
   kart_class text not null check (kart_class in ('adult', 'junior', 'drift')),
   lap_ms integer not null check (lap_ms between 20000 and 180000),
   sec jsonb not null check (jsonb_typeof(sec) = 'array' and jsonb_array_length(sec) = 3),
@@ -47,3 +47,7 @@ create policy "only a faster lap can be added" on public.record_laps for insert 
   lap_ms < coalesce((select min(r.lap_ms) from public.record_laps r
                      where r.track = record_laps.track and r.kart_class = record_laps.kart_class), 2147483647));
 grant select, insert on public.record_laps to anon;
+
+-- v1.7.0 (new grip physics, so fresh leaderboards and records under track id houston-v17): allow any track version.
+alter table public.record_laps drop constraint if exists record_laps_track_check;
+alter table public.record_laps add constraint record_laps_track_check check (track ~ '^houston-v[0-9]+r?$');

@@ -14,14 +14,15 @@ F = json.load(open('src/floor.json'))
 x0, z0, res, W, H = F['x0'], F['z0'], F['res'], F['w'], F['h']
 rgb = np.array(Image.open(io.BytesIO(base64.b64decode(F['png']))).convert('RGB'))
 B, G = rgb[..., 2].astype(int), rgb[..., 1]
-track = B > 200                      # racing surface only (old pit lane pixels are dropped)
+track = np.array(Image.open('tools/track_base.png').convert('L')) > 127   # the racing surface as traced (v1.3.0), before any pit work
 blue = G > 127
 
 # pit lane centreline (x, z): entry on the straight before the hairpin, round its outside, down the east side, box area, exit
 PITL = [[14.5, 11.6], [20.5, 8.4], [27.5, 7.4], [34.0, 8.6], [38.8, 12.6], [41.0, 18.5], [41.6, 26.0], [41.2, 33.0],
         [39.6, 39.0], [38.6, 44.0], [38.4, 50.0], [38.2, 56.5], [36.4, 60.0], [31.5, 62.4], [25.0, 62.6]]
-BOXZONE = [[35.4, 38.6], [40.6, 38.6], [40.4, 58.6], [35.2, 58.6]]          # where the boxes are painted (pit-limited)
-APRON = [[30.5, 38.5], [36.0, 38.5], [35.6, 59.0], [29.5, 58.0]]            # open tarmac between the last turn and the boxes
+BOXZONE = [[35.4, 38.6], [40.6, 38.6], [40.5, 59.8], [39.0, 61.4], [35.2, 60.6]]          # where the boxes are painted (pit-limited)
+MOUTHS = [[14.5, 11.6, 9.0], [25.0, 62.6, 6.5]]   # entry and exit: the only places the pit lane meets the track (x, z, radius)
+SEP = 1.2                                          # everywhere else a barrier strip at least this wide keeps pit and track apart
 COUNTER = [[38.0, 42.0], [38.0, 57.3]]   # the marshals' release counter between the two box queues (0.6 m wide, solid)
 
 def to_px(pts):
@@ -36,8 +37,12 @@ def lane_mask(pts, half):
     return np.array(im, bool)
 
 pit = lane_mask(PITL, 1.85) | poly_mask(BOXZONE)
-apron = poly_mask(APRON)
-road = track | pit | apron
+near = nd.distance_transform_edt(~track) * res < SEP
+mouth = np.zeros_like(track)
+for mx, mz, r in MOUTHS:
+    yy, xx = np.ogrid[:H, :W]; mouth |= ((xx - (mx - x0) / res) ** 2 + (yy - (mz - z0) / res) ** 2) < (r / res) ** 2
+pit &= ~(near & ~mouth)
+road = track | pit
 def clean(M):
     M = nd.gaussian_filter(M.astype(float), 3) > .5; M = nd.binary_opening(M, iterations=2)
     lab, n = nd.label(M); return lab == (np.argmax(nd.sum(np.ones_like(lab), lab, range(1, n + 1))) + 1)
@@ -62,4 +67,4 @@ for c in measure.find_contours(s_walls, 0.0):
     walls.append([v for (r_, c_) in c for v in (round(float(x0 + (c_ + .5) * res), 2), round(float(z0 + (r_ + .5) * res), 2))])
 F.update(png=base64.b64encode(b1.getvalue()).decode(), png2=base64.b64encode(b2.getvalue()).decode(), walls=walls, pitl=PITL)
 json.dump(F, open('src/floor.json', 'w'), separators=(',', ':'))
-print('walls', len(walls), 'pit px', int(pit.sum()), 'apron px', int((apron & ~track).sum()), 'png KB', len(b1.getvalue()) // 1024)
+print('walls', len(walls), 'pit px', int(pit.sum()), 'png KB', len(b1.getvalue()) // 1024)
