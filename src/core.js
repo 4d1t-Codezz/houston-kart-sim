@@ -4,8 +4,8 @@
   const G = 9.81;
   const KARTS = {
     adult: { name: 'Adult', mass: 245, Iz: 52, L: 1.05, power: 14900, fMax: 1250, vMax: 15.65, regen: 120,
-      brakeMax: 3300, vRev: 5.5, revForce: 1700, grip: 1.7, gripHi: 3.2, gripV0: 8, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018,
-      muF: 1.7, muR: 1.785, smoothTyres: true, tyreF: [0.09, 0.1], tyreR: [0.07, 0], rearCatch: 1.5, brakeFront: 0.4, hcg: 0.24, loadSens: 0.3, pitchRate: 9 },
+      brakeMax: 3300, vRev: 5.5, revForce: 1700, grip: 1.7, gripHi: 3.0, gripV0: 8, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018,
+      muF: 1.7, muR: 1.95, smoothTyres: true, tyreF: [0.09, 0.45, 1.6, 2.5], tyreR: [0.07, 0], rearCatch: 0.8, overdrive: 2, odV0: 11, scrub: 0.5, brakeFront: 0.4, hcg: 0.24, loadSens: 0.3, pitchRate: 9 },
     drift: { name: 'Drift', mass: 240, Iz: 50, L: 1.05, power: 12500, fMax: 1150, vMax: 13.4, regen: 200,
       brakeMax: 2050, vRev: 5, revForce: 1600, grip: 1.35, yawResp: 9, latGrip: 13, steerMax: 0.7, steerFade: 1000, cda: 0.62, crr: 0.016, drift: true, muF: 1.5, muR: 1.4 },
     junior: { name: 'Junior', mass: 190, Iz: 40, L: 1.0, power: 4500, fMax: 720, vMax: 8.94, regen: 100,
@@ -163,7 +163,7 @@
   const tyre = (al, mu, Fz, ap, Cc) => mu * Fz * Math.sin(Cc * Math.atan((Math.tan(Math.PI / (2 * Cc)) / ap) * al));
   // race-kart tyre: grip builds steadily with slip angle and flattens out (no peak to fall off, so no snap); `fall` lets the
   // front ease off a little when it is asked for far more angle than it can use
-  const tyreS = (al, mu, Fz, as, fall) => { const x = Math.abs(al) / as; let f = Math.tanh(x); if (fall && x > 2.5) f *= Math.max(1 - fall, 1 - fall * (x - 2.5) / 4); return Math.sign(al) * mu * Fz * f; };
+  const tyreS = (al, mu, Fz, as, fall, xp = 2.5, w = 4) => { const x = Math.abs(al) / as; let f = Math.tanh(x); if (fall && x > xp) f *= Math.max(1 - fall, 1 - fall * (x - xp) / w); return Math.sign(al) * mu * Fz * f; };
   function driftSub(k, dt) {
     const kp = k.kp, m = kp.mass, L = kp.L, a = L * 0.48, b = L - a, hcg = kp.hcg || 0.28, Iz = kp.Iz;
     const v = k.vx, av = Math.abs(v);
@@ -177,7 +177,7 @@
     if (sliding && k.steer * beta0 > 0) dCmd = Math.sign(k.steer) * Math.min(Math.abs(dCmd), Math.max(0.03, Math.abs(betaF) * 0.8));
     else if (Math.abs(k.steer) < 0.15 && Math.abs(beta0) > 0.06 && (!kp.rearCatch || sliding)) dCmd = betaF * 0.8; // hands off: caster lets the wheels follow the slide
     else if (kp.rearCatch) { // steering into the turn: no more lock than the front tyres can use at this speed (drivers feel where it stops biting)
-      const gsc = kp.gripHi != null ? gripAt(kp, v) / kp.grip : 1, dUse = (Math.atan(L * Math.min(kp.muF, kp.muR) * gsc * G / Math.max(v * v, 1)) + 0.02) * (kp.capMul || 1);
+      const gsc = kp.gripHi != null ? gripAt(kp, v) / kp.grip : 1, dUse = (Math.atan(L * Math.min(kp.muF, kp.muR) * gsc * G / Math.max(v * v, 1)) + 0.02) * (1 + (kp.overdrive || 0) * clamp((Math.abs(v) - (kp.odV0 || 11)) / (kp.vMax - (kp.odV0 || 11)), 0, 1)); // at speed you can ask for more lock than the fronts can use, and they wash out
       dCmd = clamp(dCmd, -dUse, dUse); }
     k.delta += clamp(dCmd - k.delta, -4.2 * dt, 4.2 * dt);
     const thr = k.throttle, brk = k.brake, bg = k.bumpG == null ? 1 : k.bumpG, dr = k.draft || 0;
@@ -196,7 +196,7 @@
     const af = k.delta - Math.atan2(k.vy + a * k.r, v), ar = -Math.atan2(k.vy - b * k.r, v);
     const wt = k.wallT > 0 ? Math.min(1, k.wallT / 0.25) : 0;
     const tF = kp.tyreF || [0.11, 1.2], tR = kp.tyreR || [0.085, 1.4]; // [peak slip angle, falloff shape]
-    let Fyf = (kp.smoothTyres ? tyreS(af, muF, Fzf, tF[0], tF[1]) : tyre(af, muF, Fzf, tF[0], tF[1])) * Math.sqrt(Math.max(0.2, 1 - (FbF / (muF * Fzf)) ** 2)) * (1 - 0.45 * wt);
+    let Fyf = (kp.smoothTyres ? tyreS(af, muF, Fzf, tF[0], tF[1], tF[2] || 2.5, tF[3] || 4) : tyre(af, muF, Fzf, tF[0], tF[1])) * Math.sqrt(Math.max(0.2, 1 - (FbF / (muF * Fzf)) ** 2)) * (1 - 0.45 * wt);
     // braking/driving uses up rear grip, but a tyre sliding sideways still resists it (more the further it slides)
     let Fyr = (kp.smoothTyres ? tyreS(ar, muR, Fzr, tR[0], 0) : tyre(ar, muR, Fzr, tR[0], tR[1])) * Math.max(Math.sqrt(Math.max(0.04, 1 - (Fxr / capR) ** 2)), kp.rearCatch ? Math.min(1, Math.abs(ar) * 2) : 0) * (1 - 0.45 * wt);
     // done right (counter-steering), a big angle doesn't snap round: past ~38 degrees the rear finds grip again
@@ -204,14 +204,16 @@
     if (Math.abs(beta) > 0.66 && k.delta * beta > 0.02) Fyr *= 1 + 2.2 * Math.min(0.5, Math.abs(beta) - 0.66);
     // race karts: the rear slides a little and settles (the solid axle and the driver's hands catch it) instead of letting go
     if (kp.rearCatch && Math.abs(beta) > 0.08 && k.r * beta < 0) Fyr *= 1 + kp.rearCatch * Math.min(0.6, Math.abs(beta) - 0.08);
-    const cd = Math.cos(k.delta), sd = Math.sin(k.delta), drag = 0.6 * kp.cda * (1 - 0.45 * dr) * v * av + kp.crr * m * G;
+    const scrubF = kp.scrub && kp.smoothTyres ? kp.scrub * muF * Fzf * clamp((Math.abs(af) / tF[0] - (tF[2] || 2.5)) / (tF[3] || 4), 0, 1) : 0;
+    const cd = Math.cos(k.delta), sd = Math.sin(k.delta), drag = 0.6 * kp.cda * (1 - 0.45 * dr) * v * av + kp.crr * m * G + scrubF * Math.sign(v);
     const FX = Fxr - FbF - Fyf * sd - drag, FY = Fyr + Fyf * cd, MZ = a * Fyf * cd - b * Fyr;
     k.vx += (FX / m + k.vy * k.r) * dt; k.vy += (FY / m - k.vx * k.r) * dt; k.r = clamp(k.r + (MZ / Iz) * dt, -7, 7);
     k.axF = axF + (FX / m - axF) * Math.min(1, dt * (kp.pitchRate || 8)); k.ax = FX / m; k.ay = FY / m;
     if (k.wallT > 0) k.wallT -= dt;
     const c = Math.cos(k.psi), s = Math.sin(k.psi);
     k.x += (c * k.vx - s * k.vy) * dt; k.y += (s * k.vx + c * k.vy) * dt; k.psi += k.r * dt;
-    k.slide = clamp((Math.abs(ar) - (kp.rearCatch ? 0.16 : 0.09)) / 0.3, 0, 1); // race karts carry a few degrees of rear slip at the limit; that isn't a slide k.under = Math.abs(af) > 0.18 && av > 3;
+    k.slide = clamp((Math.abs(ar) - (kp.rearCatch ? 0.16 : 0.09)) / 0.3, 0, 1); // race karts carry a few degrees of rear slip at the limit; that isn't a slide
+    k.under = Math.abs(af) > 0.18 && av > 3;
     k.slipR = Math.atan2(Math.abs(k.vy), Math.max(av, 1)); k.slipF = k.under ? 0.3 : 0; k.locked = Fb > 0.5 * kp.brakeMax && k.slide > 0.35;
     k.wheelRot += (k.vx / 0.13) * dt;
   }

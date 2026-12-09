@@ -66,6 +66,10 @@ input[type=range]{width:100%;accent-color:var(--led);margin:8px 0 2px;height:28p
 #lights i{width:34px;height:34px;border-radius:50%;background:#2a1215;border:3px solid #111}
 #lights i.red{background:#ff2a35;box-shadow:0 0 18px #ff2a35} #lights i.green{background:#2bff7a;box-shadow:0 0 18px #2bff7a}
 #tools{position:fixed;top:calc(84px + env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:6px;z-index:5}
+#tune{position:fixed;right:12px;top:60px;bottom:12px;width:min(340px,calc(100vw - 24px));overflow:auto;z-index:30;padding:12px 14px;background:rgba(10,13,18,.92);border:1px solid var(--line);border-radius:8px;font:12px var(--mono);color:var(--ink)}
+#tune .tuneHead{display:flex;align-items:center;gap:8px;margin-bottom:8px}#tune .tuneHead b{font:700 14px var(--display);letter-spacing:.1em;text-transform:uppercase}#tune .tuneHead span{color:var(--dim);flex:1}
+#tune .tr{margin:9px 0 2px}#tune .tl{display:flex;justify-content:space-between;gap:8px}#tune .tl em{font-style:normal;color:var(--dim)}#tune .tl output{color:#7fd0ff}#tune .tl output.ch{color:#ffcf5a}
+#tune input[type=range]{width:100%;margin:3px 0 0}#tune .th{color:var(--dim);font-size:11px;line-height:1.35}#tune .tuneBtns{display:flex;gap:8px;margin-top:12px}#tune .tuneNote{color:var(--dim);font-size:11px;margin-top:8px}
 .tbtn{font:700 13px var(--display);letter-spacing:.12em;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:7px 10px;cursor:pointer;text-transform:uppercase}
 .tbtn:focus-visible,.opt:focus-visible,#go:focus-visible{outline:2px solid var(--led);outline-offset:2px}
 #menu{position:fixed;inset:0;display:grid;place-items:center;z-index:10;background:radial-gradient(ellipse at 50% 40%,rgba(7,9,12,.35),rgba(7,9,12,.88));overflow:auto;padding-block:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -120,8 +124,10 @@ details ul{padding-left:18px;margin:8px 0} kbd{font:600 12px var(--mono);backgro
   <button class="tbtn" id="bCam" type="button">Cam</button>
   <button class="tbtn" id="bReset" type="button">Reset</button>
   <button class="tbtn" id="bMute" type="button">Sound</button>
+  <button class="tbtn" id="bTune" type="button">Tune</button>
   <button class="tbtn" id="bMenu" type="button">Menu</button>
 </div>
+<div id="tune" class="pane" hidden><div class="tuneHead"><b>Handling tune</b><span id="tuneCls"></span><button class="tbtn" id="tuneX" type="button">×</button></div><div id="tuneRows"></div><div class="tuneBtns"><button class="tbtn" id="tuneCopy" type="button">Copy settings</button><button class="tbtn" id="tuneReset" type="button">Reset all</button></div><p class="tuneNote">Changes apply instantly while you drive. Tuned laps don't count for the leaderboard or track record.</p></div>
 <div id="touch" hidden>
   <div class="tc" id="tL" style="left:max(16px,env(safe-area-inset-left,0px))">◀</div>
   <div class="tc" id="tR" style="left:calc(max(16px,env(safe-area-inset-left,0px)) + 86px)">▶</div>
@@ -894,23 +900,55 @@ function clearKarts(){for(const k of karts)scene.remove(k.mesh);karts=[];if(ghos
 let bestRec=null,curRec=[],bestSec=[null,null,null];
 // The best lap on the track (this kart class and direction), whoever drove it: its sector times are what your sectors
 // are measured against, its path is the ghost, and the live delta counts against it.
-let TB=null;const TBKEY=()=>'hks-trackbest-v19'+(REV?'r':'')+'-'+kclass;
-function loadTB(){const a=store.get(TBKEY()),b=store.get('hks-ghost-v19'+(REV?'r':'')+'-'+kclass);const c=[a,b&&b.t&&b.sec?Object.assign({name:NET.name||'You',mine:true},b):null].filter(r=>r&&r.t&&r.lap&&r.sec);TB=c.sort((x,y)=>x.lap-y.lap)[0]||null;showTB();
+let TB=null;const TBKEY=()=>'hks-trackbest-v20'+(REV?'r':'')+'-'+kclass;
+function loadTB(){const a=store.get(TBKEY()),b=store.get('hks-ghost-v20'+(REV?'r':'')+'-'+kclass);const c=[a,b&&b.t&&b.sec?Object.assign({name:NET.name||'You',mine:true},b):null].filter(r=>r&&r.t&&r.lap&&r.sec);TB=c.sort((x,y)=>x.lap-y.lap)[0]||null;showTB();
   const cls=kclass,key=TBKEY();NET.recGet(cls).then(w=>{if(cls!==kclass||key!==TBKEY())return;
     if(w&&(!TB||w.lap<TB.lap-1e-4)){TB=w;store.set(key,TB);showTB()}else if(TB&&TB.mine&&(!w||TB.lap<w.lap-1e-4))NET.recPut(cls,TB)})}
 function showTB(){$('rec').innerHTML=TB?fmt(TB.lap)+' <small style="color:var(--dim)">'+String(TB.name||'').replace(/[<>&]/g,'').split(' ').pop().slice(0,8).toUpperCase()+'</small>':'–'}const SES={best:[null,null,null],popT:0};
+// Live handling tune: sliders write straight into the player's own copy of the kart settings (saved per class).
+const KEYS={turn:3.4,back:3.2};
+const TUNE=(()=>{const deg=57.2958,K=()=>C.KARTS[kclass],P=()=>player&&player.kp!==K()?player.kp:null;
+  const D=[
+    ['grip','Grip at low speed','Front grip in slow corners (rear follows the balance)',1,3,.05,kp=>kp.grip,(kp,v)=>{const r=kp.muR/kp.muF;kp.grip=v;kp.muF=v;kp.muR=v*r}],
+    ['gripHi','Grip at top speed','Grip at 35 mph. Higher = quick corners stay flat',1.2,3.6,.05,kp=>kp.gripHi,(kp,v)=>{kp.gripHi=v}],
+    ['bal','Rear grip vs front','Above 1 = rear sticks, front washes first. Below 1 = rear slides first',.8,1.4,.01,kp=>kp.muR/kp.muF,(kp,v)=>{kp.muR=kp.muF*v}],
+    ['overdrive','Front wash-out at speed','How much lock you can ask for past what the fronts can use (0 = never)',0,4,.1,kp=>kp.overdrive||0,(kp,v)=>{kp.overdrive=v}],
+    ['fall','Front grip lost when overdriven','How much grip the fronts lose when you turn too much',0,.8,.05,kp=>kp.tyreF[1],(kp,v)=>{kp.tyreF=kp.tyreF.slice();kp.tyreF[1]=v}],
+    ['scrub','Understeer scrub','How hard a sliding front drags speed off',0,1.5,.05,kp=>kp.scrub||0,(kp,v)=>{kp.scrub=v}],
+    ['frontPk','Front slip angle at peak (deg)','Lower = sharper, quicker front. Higher = lazier',3,9,.25,kp=>kp.tyreF[0]*deg,(kp,v)=>{kp.tyreF=kp.tyreF.slice();kp.tyreF[0]=v/deg}],
+    ['rearPk','Rear slip angle at peak (deg)','Lower = rear lets go sooner and snappier',2,8,.25,kp=>kp.tyreR[0]*deg,(kp,v)=>{kp.tyreR=kp.tyreR.slice();kp.tyreR[0]=v/deg}],
+    ['rearCatch','Rear catch','How fast a sliding rear finds grip again',.1,2.5,.05,kp=>kp.rearCatch,(kp,v)=>{kp.rearCatch=v}],
+    ['hcg','Weight transfer','How much braking/lifting moves grip to the front',.1,.45,.01,kp=>kp.hcg,(kp,v)=>{kp.hcg=v}],
+    ['brakeMax','Brake force (N)','',1500,4800,50,kp=>kp.brakeMax,(kp,v)=>{kp.brakeMax=v}],
+    ['brakeFront','Front brake share','0 = rear brakes only (real karts)',0,.6,.02,kp=>kp.brakeFront||0,(kp,v)=>{kp.brakeFront=v}],
+    ['steerMax','Steering lock (rad)','',.35,.95,.01,kp=>kp.steerMax,(kp,v)=>{kp.steerMax=v}],
+    ['keyTurn','Key steering speed','How fast the wheel turns while a key is held',1.5,9,.1,()=>KEYS.turn,(kp,v)=>{KEYS.turn=v}],
+    ['keyBack','Key steering return','How fast the wheel re-centres when you let go',1,10,.1,()=>KEYS.back,(kp,v)=>{KEYS.back=v}]];
+  const key=()=>'hks-tune-'+kclass,get=()=>store.get(key())||{},defs=()=>{const kp=Object.assign({},K(),{tyreF:K().tyreF.slice(),tyreR:K().tyreR.slice()}),o={};for(const d of D)o[d[0]]=+d[6](kp).toFixed(4);o.keyTurn=3.4;o.keyBack=3.2;return o};
+  function apply(kp,ov){KEYS.turn=3.4;KEYS.back=3.2;for(const d of D)if(ov[d[0]]!=null)d[7](kp,ov[d[0]]);return kp}
+  function build(){const ov=get(),dv=defs(),kp=P()||apply(Object.assign({},K(),{tyreF:K().tyreF.slice(),tyreR:K().tyreR.slice()}),ov);$('tuneCls').textContent=K().name+' kart';
+    $('tuneRows').innerHTML=D.map(d=>{const v=ov[d[0]]!=null?ov[d[0]]:dv[d[0]];return `<div class="tr"><div class="tl"><span>${d[1]}</span><output id="to_${d[0]}" class="${ov[d[0]]!=null&&Math.abs(ov[d[0]]-dv[d[0]])>1e-6?'ch':''}">${(+v).toFixed(d[5]>=1?0:2)}</output></div><input type="range" id="ti_${d[0]}" min="${d[3]}" max="${d[4]}" step="${d[5]}" value="${v}">${d[2]?`<div class="th">${d[2]} <em>(default ${(+dv[d[0]]).toFixed(d[5]>=1?0:2)})</em></div>`:`<div class="th"><em>default ${(+dv[d[0]]).toFixed(d[5]>=1?0:2)}</em></div>`}</div>`}).join('');
+    for(const d of D){const el=$('ti_'+d[0]);el.oninput=()=>{const v=+el.value,o=get();if(Math.abs(v-dv[d[0]])<1e-6)delete o[d[0]];else o[d[0]]=v;store.set(key(),o);const pk=P();if(pk)d[7](pk,v);else if(d[0].startsWith('key'))d[7](null,v);
+      const out=$('to_'+d[0]);out.textContent=v.toFixed(d[5]>=1?0:2);out.className=o[d[0]]!=null?'ch':'';mark()};el.onchange=()=>el.blur()}}
+  function mark(){$('bTune').textContent=Object.keys(get()).length?'Tune •':'Tune'}
+  return{D,on:()=>Object.keys(get()).length>0,apply:kp=>apply(kp,get()),build,mark,
+    copy(){const o=get(),txt=JSON.stringify({kart:kclass,changed:o});try{navigator.clipboard.writeText(txt);flash('Copied','paste it to Claude')}catch(e){prompt('Copy these settings',txt)}},
+    reset(){store.set(key(),{});const pk=P();if(pk){const fresh=Object.assign({},K(),{tyreF:K().tyreF.slice(),tyreR:K().tyreR.slice()});for(const k in fresh)pk[k]=fresh[k]}KEYS.turn=3.4;KEYS.back=3.2;build();mark()}}})();
+function tunedKP(){const b=C.KARTS[kclass];return TUNE.apply(Object.assign({},b,{tyreF:b.tyreF.slice(),tyreR:b.tyreR.slice()}))}
+$('bTune').onclick=()=>{const t=$('tune');t.hidden=!t.hidden;if(!t.hidden)TUNE.build();$('bTune').blur()};$('tuneX').onclick=()=>{$('tune').hidden=true};
+$('tuneCopy').onclick=()=>TUNE.copy();$('tuneReset').onclick=()=>TUNE.reset();
 function setup(){clearKarts();PIT.nb=0;const kp=C.KARTS[kclass];simTime=0;raceDone=false;
   SLOTMARK.visible=false;FORM.on=false;
-  if(mode==='practice'){player=makeEntry(kp,COLORS[0],false,0,'You',GARAGE);karts=[player];placeBox(player,2);player.leftPit=false;raceState='go';
-    const saved=store.get('hks-ghost-v19'+(REV?'r':'')+'-'+kclass);bestRec=saved&&saved.t?saved:null;player.best=bestRec?bestRec.lap:null;bestSec=(bestRec&&bestRec.sec)||[null,null,null];
+  if(mode==='practice'){player=makeEntry(tunedKP(),COLORS[0],false,0,'You',GARAGE);karts=[player];placeBox(player,2);player.leftPit=false;raceState='go';
+    const saved=store.get('hks-ghost-v20'+(REV?'r':'')+'-'+kclass);bestRec=saved&&saved.t?saved:null;player.best=bestRec?bestRec.lap:null;bestSec=(bestRec&&bestRec.sec)||[null,null,null];
     ghostMesh=kartMesh(0xffffff,true);ghostMesh.visible=false}
   else if(mode==='online'){const ids=Object.keys(NET.slots||{}).sort((a,b)=>NET.slots[a]-NET.slots[b]);
     for(const pid of ids){const slot=NET.slots[pid],isP=pid===NET.id,mem=NET.members.find(m=>m.id===pid);const k=makeEntry(kp,COLORS[slot%6],false,0,isP?(NET.name||'You'):((mem&&mem.name)||'Driver'),isP?GARAGE:(mem&&mem.liv)||null);place(k,GRID[slot%6]);if(!isP){k.remote=true;k.netId=pid}karts.push(k);if(isP)player=k}
-    if(!player){player=makeEntry(kp,COLORS[0],false,0,NET.name||'You');place(player,GRID[5]);karts.push(player)}
+    if(!player){player=makeEntry(tunedKP(),COLORS[0],false,0,NET.name||'You');place(player,GRID[5]);karts.push(player)}
     raceState='countdown';countdown=0;bestRec=null;bestSec=[null,null,null]}
   else{const names=['R. Ortiz','J. Nguyen','M. Okafor','S. Patel','D. Fischer'];const slot=3;const lvl=aiLevel/100;
     const ais=names.map((n,i)=>makeEntry(kp,COLORS[1+i],true,lvl,n)).sort((a,b)=>revGrid?a.ai.pace-b.ai.pace:b.ai.pace-a.ai.pace);
-    player=makeEntry(kp,COLORS[0],false,0,NET.name||'You',GARAGE);let a=0;
+    player=makeEntry(tunedKP(),COLORS[0],false,0,NET.name||'You',GARAGE);let a=0;
     for(let j=0;j<6;j++){const k=j===slot?player:ais[a++];k.gridSlot=j;placeBox(k,j);karts.push(k);if(k.ai){k.ai.released=false;k.ai.parked=false}}
     raceState='formation';FORM.on=true;FORM.t=0;FORM.next=0;FORM.allParkedT=null;FORM.ready=false;countdown=0;bestRec=null;bestSec=[null,null,null];
     const gs=GRID[slot];SLOTMARK.position.set(gs.x,.012,-gs.y);SLOTMARK.rotation.z=gs.psi;SLOTMARK.visible=true;note('Pit lane · leave after the kart ahead, then follow the field round');SLOTMARK.visible=false;}
@@ -919,7 +957,7 @@ function setup(){clearKarts();PIT.nb=0;const kp=C.KARTS[kclass];simTime=0;raceDo
   [...$('sectors').children].forEach(e=>{e.className='';e.querySelector('span').textContent='–';e.querySelector('em').textContent=''})}
 
 const keys={},touch={l:0,r:0,b:0,g:0};
-addEventListener('keydown',e=>{keys[e.code]=1;
+addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;keys[e.code]=1;
   if(e.code==='KeyC')cycleCam();if(e.code==='KeyR')resetPlayer();if(e.code==='KeyT'&&running)restart();if(e.code==='KeyM')toggleMute();if(e.code==='Escape')showMenu();
   if(running&&!paused&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyQ','KeyE'].includes(e.code))e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.code]=0});
@@ -935,7 +973,7 @@ function readInput(dt){const k=player;if(window.__autoP){C.driveAI(k,window.__au
   if(!analog){const up=keys.KeyW||keys.ArrowUp||touch.g,dn=keys.KeyS||keys.ArrowDown||keys.Space||touch.b,lf=keys.KeyA||keys.ArrowLeft||touch.l,rt=keys.KeyD||keys.ArrowRight||touch.r;
     kThr+=C.clamp((up?1:0)-kThr,-dt/.08,dt/.12);kBrk+=C.clamp((dn?1:0)-kBrk,-dt/.06,dt/.1);
     const tgt=(lf?1:0)-(rt?1:0),lim=1-0.5*Math.min(1,Math.abs(k.vx)/16);
-    const rate=tgt===0?3.2:(kSteer!==0&&Math.sign(tgt)!==Math.sign(kSteer)?8:3.4);kSteer+=C.clamp(tgt*lim-kSteer,-rate*dt,rate*dt);
+    const rate=tgt===0?KEYS.back:(kSteer!==0&&Math.sign(tgt)!==Math.sign(kSteer)?8:KEYS.turn);kSteer+=C.clamp(tgt*lim-kSteer,-rate*dt,rate*dt);
     thr=kThr;brk=kBrk;steer=kSteer}
   if(raceState==='countdown'){thr=0;brk=0}
   k.throttle=thr;k.brake=brk;k.steer=steer}
@@ -1029,7 +1067,7 @@ function toggleMute(){const m=AudioK.toggle();$('bMute').textContent=m?'Muted':'
 
 // ---- Online: global leaderboard and live multiplayer through Supabase (off unless the build includes online settings).
 const NET=(()=>{const cfg=window.HKS_ONLINE;let sb=null;try{if(cfg&&cfg.url&&cfg.key&&window.supabase)sb=window.supabase.createClient(cfg.url,cfg.key,{auth:{persistSession:false,autoRefreshToken:false},realtime:{params:{eventsPerSecond:25}}})}catch(e){sb=null}
-  const TRACK='houston-v19'+(REV?'r':''),id=store.get('hks-id')||(()=>{const v='p'+Math.random().toString(36).slice(2,11);store.set('hks-id',v);return v})();
+  const TRACK='houston-v20'+(REV?'r':''),id=store.get('hks-id')||(()=>{const v='p'+Math.random().toString(36).slice(2,11);store.set('hks-id',v);return v})();
   const N={on:!!sb,id,name:store.get('hks-name')||'',room:null,ch:null,members:[],host:false,startAt:0,slots:null,cls:'adult',remote:new Map(),lastSend:0,goSim:0,onChange:null,onStart:null,
     async top(cls){if(!sb)return null;const {data,error}=await sb.from('leaderboard').select('player,name,lap_ms').eq('track',TRACK).eq('kart_class',cls).order('lap_ms',{ascending:true}).limit(10);if(error)throw error;return data},
     async rank(cls,ms){if(!sb)return null;const {count,error}=await sb.from('leaderboard').select('player',{count:'exact',head:true}).eq('track',TRACK).eq('kart_class',cls).lt('lap_ms',ms);if(error)return null;return(count||0)+1},
@@ -1059,10 +1097,10 @@ function netRemotes(dt){if(mode!=='online')return;const now=performance.now()-11
     const L=q.last;k.lap=L.lap;k.s=L.s;k.lapStart=L.ls?0:null;k.finished=!!L.f;k.finishT=L.ft;k.best=L.b;if(L.n)k.name=L.n}}
 function onLine(k){const t=simTime;
   if(k.lapStart!==null&&k.cp===3){const lap=t-k.lapStart;k.laps.push(lap);k.lap++;
-    if(!k.remote&&k.rec&&k.rec.length/4>=lap*30-3&&k.sec.every(v=>v!=null)&&(TB==null||lap<TB.lap)){const nm=k===player?(NET.name||'You'):k.name;
+    if(!k.remote&&!(k===player&&TUNE.on())&&k.rec&&k.rec.length/4>=lap*30-3&&k.sec.every(v=>v!=null)&&(TB==null||lap<TB.lap)){const nm=k===player?(NET.name||'You'):k.name;
       TB={lap,t:k.rec.slice(),sec:k.sec.slice(),name:nm,mine:k===player};store.set(TBKEY(),TB);showTB();if(k===player)NET.recPut(kclass,TB);else note('Track record · '+nm+' '+fmt(lap),4)}
     if(k===player){$('last').textContent=fmt(lap);const isBest=k.best==null||lap<k.best;
-      if(isBest){k.best=lap;$('best').textContent=fmt(lap);NET.submit(kclass,lap);if(mode==='practice'){bestRec={lap,t:curRec.slice(),sec:k.sec.slice()};bestSec=k.sec.slice();store.set('hks-ghost-v19'+(REV?'r':'')+'-'+kclass,bestRec)}flash('Best lap',fmt(lap))}
+      if(isBest){k.best=lap;$('best').textContent=fmt(lap);if(!TUNE.on())NET.submit(kclass,lap);if(mode==='practice'&&!TUNE.on()){bestRec={lap,t:curRec.slice(),sec:k.sec.slice()};bestSec=k.sec.slice();store.set('hks-ghost-v20'+(REV?'r':'')+'-'+kclass,bestRec)}flash('Best lap',fmt(lap))}
       else flash(fmt(lap),'+'+(lap-k.best).toFixed(3))}
     else if(k.best==null||lap<k.best)k.best=lap;
     if(isRace()&&k.lap>=raceLapsN()&&!k.finished){k.finished=true;k.finishT=mode==='online'?t-NET.goSim:t}
@@ -1266,7 +1304,7 @@ $('bQuick').onclick=()=>{if(!NET.name){$('dName').focus();return}$('roomCode').v
 async function refreshLB(){$('lbClass').textContent=kclass==='adult'?'Adult':kclass==='junior'?'Junior':'Drift';const body=$('lbBody'),note=$('lbNote');
   if(!NET.on){body.innerHTML='';note.textContent='The world leaderboard is not set up in this build. Your own best laps are still saved on this device.';return}
   note.textContent='Loading…';try{const rows=await NET.top(kclass);body.innerHTML=(rows||[]).map((r,i)=>'<tr class="'+(r.player===NET.id?'me':'')+'"><td>'+(i+1)+'</td><td>'+String(r.name).replace(/[<>&]/g,'')+'</td><td>'+fmt(r.lap_ms/1000)+'</td></tr>').join('')||'';
-    const s=store.get('hks-ghost-v19'+(REV?'r':'')+'-'+kclass);let mine='';if(s&&s.lap){const rk=await NET.rank(kclass,Math.round(s.lap*1000));if(rk)mine=' Your best '+fmt(s.lap)+' ranks #'+rk+'.'}
+    const s=store.get('hks-ghost-v20'+(REV?'r':'')+'-'+kclass);let mine='';if(s&&s.lap){const rk=await NET.rank(kclass,Math.round(s.lap*1000));if(rk)mine=' Your best '+fmt(s.lap)+' ranks #'+rk+'.'}
     note.textContent=(rows&&rows.length?'Best lap per driver, all players.':'No laps yet: set the first one.')+(NET.name?mine:' Enter a driver name to post your laps.')}catch(e){note.textContent='Could not reach the leaderboard right now.'}}
 function setClass(c){kclass=c;for(const [id,v] of [['kAdult','adult'],['kJunior','junior'],['kDrift','drift']])$(id).setAttribute('aria-pressed',c===v?'true':'false');showMyBest()}
 $('kAdult').onclick=()=>setClass('adult');$('kJunior').onclick=()=>setClass('junior');$('kDrift').onclick=()=>setClass('drift');
@@ -1284,8 +1322,8 @@ pick('gUltra','gFast',GFX.ultra);
 $('gUltra').onclick=()=>{if(!GFX.ultra){store.set('hks-gfx','ultra');location.reload()}};$('gFast').onclick=()=>{if(GFX.ultra){store.set('hks-gfx','fast');location.reload()}};
 {const eng=store.get('hks-engine')||'v10';AudioK.setEngine(eng);const bs=[...document.querySelectorAll('#engOpts .opt')];const mark=k=>bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.eng===k?'true':'false'));mark(eng);
  bs.forEach(b=>b.onclick=()=>{const k=b.dataset.eng;AudioK.setEngine(k);store.set('hks-engine',k);mark(k)})}
-function showMyBest(){const s=store.get('hks-ghost-v19'+(REV?'r':'')+'-'+kclass);$('myBest').textContent=s&&s.lap?fmt(s.lap):'–';refreshLB();netUI()}
-function startSession(){HC.psiF=null;endT=null;raceDone=false;setup();running=true;paused=false;camInit=false;camMode=0;$('bCam').textContent=CAMN[0];$('menu').hidden=true;['timing','pos','dash','map','tools'].forEach(id=>$(id).hidden=false);
+function showMyBest(){const s=store.get('hks-ghost-v20'+(REV?'r':'')+'-'+kclass);$('myBest').textContent=s&&s.lap?fmt(s.lap):'–';refreshLB();netUI()}
+function startSession(){TUNE.mark();HC.psiF=null;endT=null;raceDone=false;setup();running=true;paused=false;camInit=false;camMode=0;$('bCam').textContent=CAMN[0];$('menu').hidden=true;['timing','pos','dash','map','tools'].forEach(id=>$(id).hidden=false);
   let coarse=false;try{coarse=matchMedia('(pointer:coarse)').matches}catch(e){}$('touch').hidden=!coarse;
   $('lights').hidden=!isRace()||FORM.on;$('lights').querySelectorAll('i').forEach(i=>i.className='');resize();AudioK.start();
   if(mode==='practice')flash('Out lap','Cross the line to start timing');canvas.focus&&canvas.focus()}
