@@ -3,15 +3,17 @@
 (function (root) {
   const G = 9.81;
   const KARTS = {
-    adult: { name: 'Adult', mass: 245, Iz: 52, L: 1.05, power: 14900, fMax: 1250, vMax: 15.65, regen: 120,
-      brakeMax: 5200, vRev: 5.5, revForce: 1700, grip: 1.7, gripHi: 3.2, gripV0: 8, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018,
-      muF: 1.7, muR: 1.8, smoothTyres: true, tyreF: [0.09, 0.6, 1.4, 1.6], tyreR: [0.07, 0.3, 3.5, 3], rearCatch: 0.8, catchNeedsCS: true,
-      overdrive: 2, odV0: 13.6, odFade: 1.5, scrub: 0.25, vs0: 2.5, vs1: 1.5, brakeFront: 0.55, hcg: 0.18, loadSens: 0.3, pitchRate: 9 },
+    // Race karts: simple grip model (grip = lateral g). Turn in faster than the corner allows (k.vPlan, set by the game)
+    // and the fronts wash out: washGrip of the grip until you're down to the corner's speed, then they bite and the rear
+    // steps out (biteKick). Turning itself costs almost no speed (usScrub/washDrag in g): the brakes have to do it.
+    adult: { name: 'Adult', mass: 245, Iz: 52, L: 1.05, power: 14900, fMax: 1250, vMax: 15.65, regen: 300,
+      brakeMax: 3600, vRev: 5.5, revForce: 1700, grip: 2.2, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018,
+      washOver: 1.12, washGrip: 0.2, washDrag: 0.05, biteKick: 0.9, usScrub: 0.03, powerSlide: 0.35, slideScrub: 1.2, slideAngle: 0.3 },
     drift: { name: 'Drift', mass: 240, Iz: 50, L: 1.05, power: 12500, fMax: 1150, vMax: 13.4, regen: 200,
       brakeMax: 2050, vRev: 5, revForce: 1600, grip: 1.35, yawResp: 9, latGrip: 13, steerMax: 0.7, steerFade: 1000, cda: 0.62, crr: 0.016, drift: true, muF: 1.5, muR: 1.4 },
-    junior: { name: 'Junior', mass: 190, Iz: 40, L: 1.0, power: 4500, fMax: 720, vMax: 8.94, regen: 100,
-      brakeMax: 2550, vRev: 4, revForce: 1300, grip: 2.4, gripHi: 2.6, gripV0: 5, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.5, crr: 0.018,
-      muF: 2.25, muR: 2.4, smoothTyres: true, tyreF: [0.075, 0.1], tyreR: [0.07, 0], rearCatch: 1.5, brakeFront: 0.4, hcg: 0.24, loadSens: 0.3, pitchRate: 9 },
+    junior: { name: 'Junior', mass: 190, Iz: 40, L: 1.0, power: 4500, fMax: 720, vMax: 8.94, regen: 200,
+      brakeMax: 2600, vRev: 4, revForce: 1300, grip: 2.2, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.5, crr: 0.018,
+      washOver: 1.12, washGrip: 0.2, washDrag: 0.05, biteKick: 0.9, usScrub: 0.03, powerSlide: 0.35, slideScrub: 1.2, slideAngle: 0.3 },
   };
   const wrap = (i, n) => ((i % n) + n) % n;
   // Tyre grip falls off with speed: lots of bite at hairpin speeds, much less near top speed (kp.grip -> kp.gripHi).
@@ -251,17 +253,33 @@
     const rWant = (k.vx * Math.tan(k.delta)) / L;
     const rMax0 = (gmax * fc) / Math.max(av, 0.5);
     const over = Math.abs(rWant) / Math.max(rMax0, 1e-6) - 1;
-    // Turn in too fast and the fronts slide: they grip a little less (you run wide) and only scrub a little speed,
-    // so you have to brake before the corner instead of letting the corner slow you down.
-    const rMax = rMax0 * (over > 0 ? 1 - 0.12 * Math.min(1, over * 2) : 1);
+    // Turn in faster than the corner allows and the fronts wash out: the wheels turn but the heavy kart keeps going
+    // straight. They stay washed out until you're down to the corner's speed (brake, or let friction do it), then they
+    // bite and the light rear steps out. Let go of the steering and there's nothing left to wash out.
+    // (only on the way in: the first half second of a turn, so accelerating out of a corner never washes out)
+    k.turnT = Math.abs(k.steer) < 0.2 ? 0 : (k.turnT || 0) + dt;
+    if (kp.washOver && k.vPlan != null && !k.hold && v > 0) {
+      if (!k.wash) { if (k.turnT > 0 && k.turnT < 0.5 && (k.ax || 0) < 1 && Math.abs(k.steer) > 0.3 && over > 0.15 && av > 7 && av > k.vPlan * kp.washOver + 0.3) { k.wash = true; k.vBite = k.vPlan; } }
+      else {
+        k.vBite = Math.min(k.vBite, k.vPlan);
+        if (Math.abs(k.steer) < 0.15 || av < 4) k.wash = false;
+        else if (av <= k.vBite * (1 + (kp.washOver - 1) * 0.5) + 0.2) { k.wash = false; if (over > 0) k.slide = Math.max(k.slide, kp.biteKick * Math.min(1, over)); }
+      }
+    } else k.wash = false;
+    // Just over the limit (not washed out): the kart runs a little wide at the grip limit.
+    const rMax = rMax0 * (k.wash ? kp.washGrip : over > 0 ? 1 - 0.12 * Math.min(1, over * 2) : 1);
     const rT = clamp(rWant, -rMax, rMax);
-    k.under = over > 0.02 && av > 3;
-    if (over > 0 && av > 2) { const sc = Math.sign(v) * m * G * 0.15 * Math.min(1, over * 1.5); k.vx -= (sc / m) * dt; }
+    k.under = (over > 0.02 || !!k.wash) && av > 3;
+    // sliding fronts drag a little speed off, but nowhere near what the brakes do (the corner must not slow you for free)
+    const usG = k.wash ? (kp.washDrag ?? 0.05) : over > 0 ? (kp.usScrub ?? 0.15) * Math.min(1, over * 1.5) : 0;
+    if (usG && av > 2) k.vx -= Math.sign(v) * G * usG * dt;
     // rear breakaway
     const brkF = v > 0.35 ? brk : 0;
     const rearCap = gmax * (kp.drift ? (0.74 - 0.18 * thr) : 1) * (1 - 0.5 * brkF) * (0.72 + 0.28 * bg);
     const demand = Math.abs(k.vx * k.r);
     const counter = k.r * k.delta < 0 && Math.abs(k.delta) > 0.04 ? Math.min(1, Math.abs(k.delta) / 0.25) : 0;
+    // driver's kart on the exit: plenty of throttle near the grip limit lets the rear step out a little and rotate the kart
+    if (kp.powerSlide && k.vPlan != null && thr > 0.5 && av > 4 && av < kp.vMax * 0.9 && demand > 0.75 * gmax) k.slide = Math.max(k.slide, kp.powerSlide * thr * Math.min(1, (demand / gmax - 0.75) * 5));
     if (av > 5 && demand > rearCap * 1.06) k.slide += (demand / rearCap - 1.06) * 6 * dt;
     else k.slide -= (kp.drift ? (thr < 0.05 ? 1.1 : 0.35) : (thr < 0.05 && brkF < 0.1 ? 1.5 : 0.9)) * dt;
     k.slide -= counter * (kp.drift ? 0.9 : 1.6) * dt;
@@ -273,9 +291,13 @@
     if (kp.drift && av > 2) { const beta = Math.atan2(k.vy, Math.max(Math.abs(k.vx), 0.5)); const ex = Math.abs(beta) - 0.5; if (ex > 0 && k.r * beta < 0) k.r -= Math.sign(k.r) * ex * 9 * dt; } // past ~30 deg the hard rear bites back: drifts hold an angle instead of spinning
     k.r = clamp(k.r, -7, 7);
     const lg = kp.latGrip * (1 - 0.45 * wt) * (1 - 0.85 * sl);
-    let nvx = k.vx + (ax + k.vy * k.r) * dt;
-    let nvy = (k.vy - k.vx * k.r * dt + k.vx * rT * dt) * Math.exp(-lg * dt);
-    if (sl > 0.05) { const sp = Math.hypot(nvx, nvy); if (sp > 0.1) { const f = Math.max(0, 1 - sl * (kp.drift ? 0.9 : 2.5) * dt / Math.max(sp, 1)); nvx *= f; nvy *= f; } }
+    // race karts: a sliding rear swings the back out, so the kart points into the corner more than it's travelling
+    // (the tyres pull the sideways speed towards that slide angle instead of towards zero; the angle itself costs no speed,
+    // only slideScrub does)
+    const vyT = !kp.drift && kp.slideAngle && sl > 0.02 && av > 3 ? -Math.sign(k.r) * Math.abs(k.vx) * Math.tan(kp.slideAngle * sl) : 0;
+    let nvx = k.vx + (ax + (k.vy - vyT) * k.r) * dt;
+    let nvy = vyT + (k.vy - k.vx * k.r * dt + k.vx * rT * dt - vyT) * Math.exp(-lg * dt);
+    if (sl > 0.05) { const sp = Math.hypot(nvx, nvy); if (sp > 0.1) { const f = Math.max(0, 1 - sl * (kp.drift ? 0.9 : (kp.slideScrub ?? 2.5)) * dt / Math.max(sp, 1)); nvx *= f; nvy *= f; } }
     if (k.wallT > 0) k.wallT -= dt;
     if (Math.abs(nvx) < 0.03 && thr < 0.05 && !k.reversing) nvx = 0;
     k.vx = nvx; k.vy = nvy; k.ax = ax; k.ay = nvx * k.r;
