@@ -928,7 +928,7 @@ for(const [id,key] of [['tL','l'],['tR','r'],['tB','b'],['tG','g']]){const el=$(
   const on=e=>{e.preventDefault();touch[key]=1;el.classList.add('down');AudioK.start()},off=e=>{e.preventDefault();touch[key]=0;el.classList.remove('down')};
   el.addEventListener('pointerdown',on);el.addEventListener('pointerup',off);el.addEventListener('pointercancel',off);el.addEventListener('pointerleave',off)}
 let kThr=0,kBrk=0,kSteer=0;
-function readInput(dt){const k=player;if(window.__autoP){C.driveAI(k,window.__autoP,tr,line,PROF[kclass],karts,dt);if(window.__autoP.noBrake){k.brake=0;if(k.throttle<.05)k.throttle=0}return}let thr=0,brk=0,steer=0,analog=false;
+function readInput(dt){const k=player;if(window.__autoP){C.driveAI(k,window.__autoP,tr,window.__autoP.line||line,window.__autoP.prof||PROF[kclass],karts,dt);if(window.__autoP.flat){k.throttle=1;k.brake=0}if(window.__autoP.forceBrake){k.throttle=0;k.brake=1}if(window.__autoP.noBrake){k.brake=0;if(k.throttle<.05)k.throttle=0}return}let thr=0,brk=0,steer=0,analog=false;
   let gp=null;try{gp=navigator.getGamepads?[...navigator.getGamepads()].find(g=>g&&g.connected):null}catch(e){}
   if(gp){const rt=gp.buttons[7]?gp.buttons[7].value:0,lt=gp.buttons[6]?gp.buttons[6].value:0,sx=gp.axes[0]||0;
     if(rt>.02||lt>.02||Math.abs(sx)>.08){analog=true;thr=rt;brk=lt;const d=Math.abs(sx)<.06?0:sx;steer=-Math.sign(d)*Math.pow(Math.abs(d),1.4)*(1-0.5*Math.min(1,Math.abs(k.vx)/16))}}

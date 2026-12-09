@@ -3,12 +3,14 @@
 (function (root) {
   const G = 9.81;
   const KARTS = {
-    adult: { name: 'Adult', mass: 245, Iz: 52, L: 1.05, power: 14900, fMax: 1250, vMax: 15.65, regen: 300,
-      brakeMax: 3300, vRev: 5.5, revForce: 1700, grip: 2.1, gripHi: 1.55, gripV0: 13, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018 },
+    adult: { name: 'Adult', mass: 245, Iz: 52, L: 1.05, power: 14900, fMax: 1250, vMax: 15.65, regen: 120,
+      brakeMax: 3300, vRev: 5.5, revForce: 1700, grip: 3.0, gripHi: 2.85, gripV0: 10, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018,
+      muF: 3.1, muR: 3.0, tyreF: [0.12, 1.3], tyreR: [0.1, 1.05], rearCatch: 1.5, brakeFront: 0.4, hcg: 0.24, loadSens: 0.3, pitchRate: 4 },
     drift: { name: 'Drift', mass: 240, Iz: 50, L: 1.05, power: 12500, fMax: 1150, vMax: 13.4, regen: 200,
       brakeMax: 2050, vRev: 5, revForce: 1600, grip: 1.35, yawResp: 9, latGrip: 13, steerMax: 0.7, steerFade: 1000, cda: 0.62, crr: 0.016, drift: true, muF: 1.5, muR: 1.4 },
-    junior: { name: 'Junior', mass: 190, Iz: 40, L: 1.0, power: 4500, fMax: 720, vMax: 8.94, regen: 200,
-      brakeMax: 2550, vRev: 4, revForce: 1300, grip: 2.1, gripHi: 1.85, gripV0: 7, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.5, crr: 0.018 },
+    junior: { name: 'Junior', mass: 190, Iz: 40, L: 1.0, power: 4500, fMax: 720, vMax: 8.94, regen: 100,
+      brakeMax: 2550, vRev: 4, revForce: 1300, grip: 3.0, gripHi: 2.9, gripV0: 6, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.5, crr: 0.018,
+      muF: 3.1, muR: 3.0, tyreF: [0.12, 1.3], tyreR: [0.1, 1.05], rearCatch: 1.5, brakeFront: 0.4, hcg: 0.24, loadSens: 0.3, pitchRate: 4 },
   };
   const wrap = (i, n) => ((i % n) + n) % n;
   // Tyre grip falls off with speed: lots of bite at hairpin speeds, much less near top speed (kp.grip -> kp.gripHi).
@@ -155,19 +157,25 @@
   // off as it slides), throttle uses up rear grip (power oversteer), and the grippy fronts pull the nose back when you
   // counter-steer, so a drift can be balanced on the throttle and held. Lifting gives the rear its grip back.
   function stepDrift(k, dt) {
-    const n = Math.max(1, Math.ceil(dt * 480)), h = dt / n;
+    const n = Math.max(1, Math.ceil(dt * 720)), h = dt / n;
     for (let i = 0; i < n; i++) driftSub(k, h);
   }
   const tyre = (al, mu, Fz, ap, Cc) => mu * Fz * Math.sin(Cc * Math.atan((Math.tan(Math.PI / (2 * Cc)) / ap) * al));
   function driftSub(k, dt) {
-    const kp = k.kp, m = kp.mass, L = kp.L, a = L * 0.48, b = L - a, hcg = 0.28, Iz = kp.Iz;
+    const kp = k.kp, m = kp.mass, L = kp.L, a = L * 0.48, b = L - a, hcg = kp.hcg || 0.28, Iz = kp.Iz;
     const v = k.vx, av = Math.abs(v);
     // counter-steering points the front wheels along the way you're travelling (what good hands do), never past it,
     // so holding opposite lock holds or gently straightens a drift instead of whipping it round the other way
     const beta0 = Math.atan2(k.vy, v), betaF = Math.atan2(k.vy + L * 0.48 * k.r, v);
     let dCmd = k.steer * kp.steerMax / (1 + av / kp.steerFade);
-    if (k.steer * beta0 > 0 && Math.abs(beta0) > 0.06) dCmd = Math.sign(k.steer) * Math.min(Math.abs(dCmd), Math.max(0.03, Math.abs(betaF) * 0.8));
-    else if (Math.abs(k.steer) < 0.15 && Math.abs(beta0) > 0.06) dCmd = betaF * 0.8; // hands off: caster lets the wheels follow the slide
+    // counter-steering = steering against the kart's rotation (in a slow, tight turn the kart's body angle, rotation and steering
+    // all point the same way, and that is just turning, not a slide)
+    const geomTurn = kp.rearCatch && k.steer * k.r > 0 && k.r * beta0 > 0, sliding = Math.abs(beta0) > 0.06 && !geomTurn;
+    if (sliding && k.steer * beta0 > 0) dCmd = Math.sign(k.steer) * Math.min(Math.abs(dCmd), Math.max(0.03, Math.abs(betaF) * 0.8));
+    else if (Math.abs(k.steer) < 0.15 && Math.abs(beta0) > 0.06 && (!kp.rearCatch || sliding)) dCmd = betaF * 0.8; // hands off: caster lets the wheels follow the slide
+    else if (kp.rearCatch) { // steering into the turn: no more lock than the front tyres can use at this speed (drivers feel where it stops biting)
+      const gsc = kp.gripHi != null ? gripAt(kp, v) / kp.grip : 1, dUse = Math.atan(L * kp.muR * gsc * G / Math.max(v * v, 1)) + 0.06;
+      dCmd = clamp(dCmd, -dUse, dUse); }
     k.delta += clamp(dCmd - k.delta, -4.2 * dt, 4.2 * dt);
     const thr = k.throttle, brk = k.brake, bg = k.bumpG == null ? 1 : k.bumpG, dr = k.draft || 0;
     let Fx = 0, Fb = 0; k.reversing = false; k.revT = 0;
@@ -176,28 +184,38 @@
     if (brk > 0.05) Fb = brk * kp.brakeMax * bg;
     if (thr < 0.05 && brk < 0.05) Fx -= kp.regen;
     const axF = k.axF || 0, Fzf = Math.max(200, m * G * b / L - m * axF * hcg / L), Fzr = Math.max(200, m * G * a / L + m * axF * hcg / L);
-    const muF = kp.muF * (0.8 + 0.2 * bg), muR = kp.muR * (0.75 + 0.25 * bg), capR = muR * Fzr;
-    const Fxr = clamp(Fx - Fb, -capR * 0.98, capR * 0.95);
+    const gs = kp.gripHi != null ? gripAt(kp, v) / kp.grip : 1; // grip falls off with speed
+    // tyres grip a little less per kilo the more load they carry, which tames how much braking/lifting swings the balance
+    const ls = kp.loadSens || 0, Ff0 = m * G * b / L, Fr0 = m * G * a / L;
+    const muF = kp.muF * gs * (0.8 + 0.2 * bg) * Math.pow(Fzf / Ff0, -ls), muR = kp.muR * gs * (0.75 + 0.25 * bg) * Math.pow(Fzr / Fr0, -ls), capR = muR * Fzr;
+    const bF = kp.brakeFront || 0, FbF = Math.min(Fb * bF, muF * Fzf * 0.9);   // share of braking on the front wheels
+    const Fxr = clamp(Fx - Fb * (1 - bF), -capR * (kp.rearCatch ? 0.6 : 0.98), capR * 0.95); // race karts: braking stops just short of locking the rear
     const af = k.delta - Math.atan2(k.vy + a * k.r, v), ar = -Math.atan2(k.vy - b * k.r, v);
     const wt = k.wallT > 0 ? Math.min(1, k.wallT / 0.25) : 0;
-    let Fyf = tyre(af, muF, Fzf, 0.11, 1.2) * (1 - 0.45 * wt);
-    let Fyr = tyre(ar, muR, Fzr, 0.085, 1.4) * Math.sqrt(Math.max(0.04, 1 - (Fxr / capR) ** 2)) * (1 - 0.45 * wt);
+    const tF = kp.tyreF || [0.11, 1.2], tR = kp.tyreR || [0.085, 1.4]; // [peak slip angle, falloff shape]
+    let Fyf = tyre(af, muF, Fzf, tF[0], tF[1]) * Math.sqrt(Math.max(0.2, 1 - (FbF / (muF * Fzf)) ** 2)) * (1 - 0.45 * wt);
+    // braking/driving uses up rear grip, but a tyre sliding sideways still resists it (more the further it slides)
+    let Fyr = tyre(ar, muR, Fzr, tR[0], tR[1]) * Math.max(Math.sqrt(Math.max(0.04, 1 - (Fxr / capR) ** 2)), kp.rearCatch ? Math.min(1, Math.abs(ar) * 2) : 0) * (1 - 0.45 * wt);
     // done right (counter-steering), a big angle doesn't snap round: past ~38 degrees the rear finds grip again
     const beta = Math.atan2(k.vy, v);
     if (Math.abs(beta) > 0.66 && k.delta * beta > 0.02) Fyr *= 1 + 2.2 * Math.min(0.5, Math.abs(beta) - 0.66);
+    // race karts: the rear slides a little and settles (the solid axle and the driver's hands catch it) instead of letting go
+    if (kp.rearCatch && Math.abs(beta) > 0.08 && k.r * beta < 0) Fyr *= 1 + kp.rearCatch * Math.min(0.6, Math.abs(beta) - 0.08);
     const cd = Math.cos(k.delta), sd = Math.sin(k.delta), drag = 0.6 * kp.cda * (1 - 0.45 * dr) * v * av + kp.crr * m * G;
-    const FX = Fxr - Fyf * sd - drag, FY = Fyr + Fyf * cd, MZ = a * Fyf * cd - b * Fyr;
+    const FX = Fxr - FbF - Fyf * sd - drag, FY = Fyr + Fyf * cd, MZ = a * Fyf * cd - b * Fyr;
     k.vx += (FX / m + k.vy * k.r) * dt; k.vy += (FY / m - k.vx * k.r) * dt; k.r = clamp(k.r + (MZ / Iz) * dt, -7, 7);
-    k.axF = axF + (FX / m - axF) * Math.min(1, dt * 8); k.ax = FX / m; k.ay = FY / m;
+    k.axF = axF + (FX / m - axF) * Math.min(1, dt * (kp.pitchRate || 8)); k.ax = FX / m; k.ay = FY / m;
     if (k.wallT > 0) k.wallT -= dt;
     const c = Math.cos(k.psi), s = Math.sin(k.psi);
     k.x += (c * k.vx - s * k.vy) * dt; k.y += (s * k.vx + c * k.vy) * dt; k.psi += k.r * dt;
-    k.slide = clamp((Math.abs(ar) - 0.09) / 0.3, 0, 1); k.under = Math.abs(af) > 0.18 && av > 3;
+    k.slide = clamp((Math.abs(ar) - (kp.rearCatch ? 0.16 : 0.09)) / 0.3, 0, 1); // race karts carry a few degrees of rear slip at the limit; that isn't a slide k.under = Math.abs(af) > 0.18 && av > 3;
     k.slipR = Math.atan2(Math.abs(k.vy), Math.max(av, 1)); k.slipF = k.under ? 0.3 : 0; k.locked = Fb > 0.5 * kp.brakeMax && k.slide > 0.35;
     k.wheelRot += (k.vx / 0.13) * dt;
   }
   function stepKart(k, dt) {
-    if (k.kp.drift && k.vx > 3 && !k.hold) return stepDrift(k, dt);
+    // above walking pace: the two-axle tyre model for drivers (and drift karts); AI race karts keep the simpler grip model,
+    // which their steering is built for, with the same speed-dependent grip so their pace matches
+    if (k.kp.muF && k.vx > 3 && !k.hold && (!k.ai || k.kp.drift)) return stepDrift(k, dt);
     const kp = k.kp, m = kp.mass, L = kp.L;
     const v = k.vx, av = Math.abs(v);
     const lock = kp.steerMax / (1 + av / kp.steerFade);
@@ -489,7 +507,8 @@
     const lx = c * gx + s * gy, ly = -s * gx + c * gy, alpha = Math.atan2(ly, lx);
     ai.sNoise += ((rnd() * 2 - 1) * (1 - ai.cons) * 0.12 - ai.sNoise) * Math.min(1, 3 * dt);
     let st = Math.atan2(2 * k.kp.L * Math.sin(alpha), Math.hypot(lx, ly)) / (k.kp.steerMax / (1 + spd / k.kp.steerFade)) + ai.sNoise;
-    if ((k.slide || 0) > 0.25) st = clamp(-Math.sign(k.r) * 0.6 * k.slide, -1, 1); // catch a slide with opposite lock
+    if ((k.slide || 0) > 0.25) st = k.kp.rearCatch ? clamp(Math.atan2(k.vy, Math.max(Math.abs(k.vx), 1)) / k.kp.steerMax, -1, 1) // point the wheels where the kart is going
+      : clamp(-Math.sign(k.r) * 0.6 * k.slide, -1, 1); // catch a slide with opposite lock
     k.steer = clamp(st, -1, 1);
     // Speed: an off-line target corner costs a little speed; mistakes = overspeed into the braking zone.
     const look = wrap(p.i + Math.round(1 + spd * 0.12), N);
@@ -512,7 +531,7 @@
     if (ai.mis && ai.mis.type === 'snap' && !ai.mis.done && spd > 6) { ai.mis.done = true; k.slide = Math.max(k.slide || 0, 0.55); if (Math.abs(k.r) < 0.2) k.r += inside * 0.3; }
     const err = vt - k.vx;
     if (ai.mis && ai.mis.type === 'lock' && spd > 7) { k.throttle = 0; k.brake = 1; return; }
-    if ((k.slide || 0) > 0.3) { k.throttle = 0; k.brake = 0; return; }
+    if ((k.slide || 0) > 0.3) { k.throttle = k.kp.rearCatch ? 0.35 : 0; k.brake = 0; return; } // race karts: a little throttle keeps weight on the rear
     if (err > 0) { k.throttle = clamp(0.35 + err * 0.9, 0, 1); k.brake = 0; }
     else if (err > -0.5) { k.throttle = 0; k.brake = 0; }
     else { k.throttle = 0; k.brake = clamp(-err * 0.35, 0, 0.9); }
