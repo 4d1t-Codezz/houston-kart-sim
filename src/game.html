@@ -245,7 +245,9 @@ const FLOOR=/*FLOOR*/;
 <script>
 function main(FIELD){
 'use strict';
-const C=KartCore, tr=C.buildTrack(TRACK,{x0:FLOOR.x0,z0:FLOOR.z0,res:FLOOR.res,w:FLOOR.w,h:FLOOR.h,d:FIELD.dT}), line=C.racingLineFast(tr,C.KARTS.adult,{iters:9000,margin:1.1}), N=tr.N, LEN=tr.length;
+// the racing line is worked out from this fixed reference kart, so handling changes never move the line (or the rubber on the track)
+const LINE_KP=Object.assign({},KartCore.KARTS.adult,{grip:1.7,gripHi:3.2,gripV0:8,brakeMax:5200});
+const C=KartCore, tr=C.buildTrack(TRACK,{x0:FLOOR.x0,z0:FLOOR.z0,res:FLOOR.res,w:FLOOR.w,h:FLOOR.h,d:FIELD.dT}), line=C.racingLineFast(tr,LINE_KP,{iters:9000,margin:1.1}), N=tr.N, LEN=tr.length;
 tr.cfield={x0:FLOOR.x0,z0:FLOOR.z0,res:FLOOR.res,w:FLOOR.w,h:FLOOR.h,d:FIELD.d}; // collisions: track + pit lane
 const PROF={adult:C.speedProfile(line.x,line.y,C.KARTS.adult),junior:C.speedProfile(line.x,line.y,C.KARTS.junior),drift:C.speedProfile(line.x,line.y,C.KARTS.drift)};
 const $=id=>document.getElementById(id);
