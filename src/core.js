@@ -7,13 +7,13 @@
     // and the fronts wash out: washGrip of the grip until you're down to the corner's speed, then they bite and the rear
     // steps out (biteKick). Turning itself costs almost no speed (usScrub/washDrag in g): the brakes have to do it.
     adult: { name: 'Adult', mass: 245, Iz: 52, L: 1.05, power: 14900, fMax: 1250, vMax: 15.65, regen: 300,
-      brakeMax: 4400, vRev: 5.5, revForce: 1700, grip: 2.6, gripHi: 2.2, gripV0: 7, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018,
-      washOver: 1.12, washGrip: 0.2, washDrag: 0.05, biteKick: 0.9, usScrub: 0.03, powerSlide: 0.35, slideScrub: 1.2, slideAngle: 0.3 },
+      brakeMax: 4400, vRev: 5.5, revForce: 1700, grip: 2.1, gripHi: 3.3, gripV0: 6, yawResp: 11.5, latGrip: 20, steerMax: 0.48, steerFade: 1000, cda: 0.62, crr: 0.018,
+      washOver: 1.12, washGrip: 0.2, washDrag: 0.05, biteKick: 0.9, usScrub: 0.03, powerSlide: 0.2, slideScrub: 1.2, slideAngle: 0.3 },
     drift: { name: 'Drift', mass: 240, Iz: 50, L: 1.05, power: 12500, fMax: 1150, vMax: 13.4, regen: 200,
       brakeMax: 2050, vRev: 5, revForce: 1600, grip: 1.35, yawResp: 9, latGrip: 13, steerMax: 0.7, steerFade: 1000, cda: 0.62, crr: 0.016, drift: true, muF: 1.5, muR: 1.4 },
     junior: { name: 'Junior', mass: 190, Iz: 40, L: 1.0, power: 4500, fMax: 720, vMax: 8.94, regen: 200,
-      brakeMax: 3200, vRev: 4, revForce: 1300, grip: 2.6, gripHi: 2.3, gripV0: 4, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.5, crr: 0.018,
-      washOver: 1.12, washGrip: 0.2, washDrag: 0.05, biteKick: 0.9, usScrub: 0.03, powerSlide: 0.35, slideScrub: 1.2, slideAngle: 0.3 },
+      brakeMax: 3200, vRev: 4, revForce: 1300, grip: 2.1, gripHi: 2.6, gripV0: 4, yawResp: 11.5, latGrip: 20, steerMax: 0.48, steerFade: 1000, cda: 0.5, crr: 0.018,
+      washOver: 1.12, washGrip: 0.2, washDrag: 0.05, biteKick: 0.9, usScrub: 0.03, powerSlide: 0.2, slideScrub: 1.2, slideAngle: 0.3 },
   };
   const wrap = (i, n) => ((i % n) + n) % n;
   // Tyre grip falls off with speed: lots of bite at hairpin speeds, much less near top speed (kp.grip -> kp.gripHi).
@@ -266,8 +266,8 @@
         else if (av <= k.vBite * (1 + (kp.washOver - 1) * 0.5) + 0.2) { k.wash = false; if (over > 0) k.slide = Math.max(k.slide, kp.biteKick * Math.min(1, over)); }
       }
     } else k.wash = false;
-    // Just over the limit (not washed out): the kart runs a little wide at the grip limit.
-    const rMax = rMax0 * (k.wash ? kp.washGrip : over > 0 ? 1 - 0.12 * Math.min(1, over * 2) : 1);
+    // Well over the limit (not washed out): the overdriven fronts give up a little grip and the kart runs wide.
+    const rMax = rMax0 * (k.wash ? kp.washGrip : over > 0.3 ? 1 - 0.12 * Math.min(1, (over - 0.3) * 2) : 1);
     const rT = clamp(rWant, -rMax, rMax);
     k.under = (over > 0.02 || !!k.wash) && av > 3;
     // sliding fronts drag a little speed off, but nowhere near what the brakes do (the corner must not slow you for free)
@@ -584,5 +584,5 @@
     if (err > 0) { k.throttle = clamp(0.3 + err * 0.8, 0, 1); k.brake = 0; } else if (err > -0.4) { k.throttle = 0; k.brake = 0; } else { k.throttle = 0; k.brake = clamp(-err * 0.4, 0, 0.9); }
   }
   function nearest(L, x, y) { let b = 0, bd = 1e18; for (let i = 0; i < L.N; i++) { const d = (L.x[i] - x) ** 2 + (L.y[i] - y) ** 2; if (d < bd) { bd = d; b = i; } } return b; }
-  root.KartCore = { racingLineFast, lineFrom, nearest, followPath, makeAI, bumpAt, slipstream, KARTS, sdf, buildTrack, project, racingLine, racingLine2, speedProfile, makeKart, stepKart, collideWalls, collideKarts, driveAI, wrap, clamp, G };
+  root.KartCore = { gripAt, racingLineFast, lineFrom, nearest, followPath, makeAI, bumpAt, slipstream, KARTS, sdf, buildTrack, project, racingLine, racingLine2, speedProfile, makeKart, stepKart, collideWalls, collideKarts, driveAI, wrap, clamp, G };
 })(typeof window !== 'undefined' ? window : globalThis);
