@@ -906,10 +906,11 @@ function loadTB(){const a=store.get(TBKEY()),b=store.get('hks-ghost-v22'+(REV?'r
     if(w&&(!TB||w.lap<TB.lap-1e-4)){TB=w;store.set(key,TB);showTB()}else if(TB&&TB.mine&&(!w||TB.lap<w.lap-1e-4))NET.recPut(cls,TB)})}
 function showTB(){$('rec').innerHTML=TB?fmt(TB.lap)+' <small style="color:var(--dim)">'+String(TB.name||'').replace(/[<>&]/g,'').split(' ').pop().slice(0,8).toUpperCase()+'</small>':'–'}const SES={best:[null,null,null],popT:0};
 // Live handling tune: sliders write straight into the player's own copy of the kart settings (saved per class).
-const KEYS={turn:3.4,back:3.2,brake:.05};
+const KEYS={turn:3.4,back:3.2,brake:.05,tap:.25};
 const TUNE=(()=>{const deg=57.2958,K=()=>C.KARTS[kclass],P=()=>player&&player.kp!==K()?player.kp:null;
   const D=[
-    ['grip','Grip (g)','How hard the kart can corner. Corner speeds for the wash-out follow this',1.2,3,.05,kp=>kp.grip,(kp,v)=>{kp.grip=v}],
+    ['grip','Grip at low speed (g)','How hard the kart can corner in slow corners. Corner speeds for the wash-out follow this',1.2,3.5,.05,kp=>kp.grip,(kp,v)=>{kp.grip=v}],
+    ['gripHi','Grip at top speed (g)','How hard the kart can corner at 35 mph',1.2,3.5,.05,kp=>kp.gripHi??kp.grip,(kp,v)=>{kp.gripHi=v}],
     ['washOver','Too fast by','How far over a corner\'s speed you can turn in before the fronts wash out (1.12 = 12% over)',1,1.5,.01,kp=>kp.washOver,(kp,v)=>{kp.washOver=v}],
     ['washGrip','Front grip when washed out','Share of grip the fronts keep while washed out. Lower = goes straighter',.05,.8,.05,kp=>kp.washGrip,(kp,v)=>{kp.washGrip=v}],
     ['washDrag','Wash-out drag (g)','How much speed sliding fronts scrub off',0,.4,.01,kp=>kp.washDrag,(kp,v)=>{kp.washDrag=v}],
@@ -923,9 +924,10 @@ const TUNE=(()=>{const deg=57.2958,K=()=>C.KARTS[kclass],P=()=>player&&player.kp
     ['steerMax','Steering lock (rad)','',.35,.95,.01,kp=>kp.steerMax,(kp,v)=>{kp.steerMax=v}],
     ['keyTurn','Key steering speed','How fast the wheel turns while a key is held',1.5,9,.1,()=>KEYS.turn,(kp,v)=>{KEYS.turn=v}],
     ['keyBack','Key steering return','How fast the wheel re-centres when you let go',1,10,.1,()=>KEYS.back,(kp,v)=>{KEYS.back=v}],
-    ['keyBrake','Key brake bite time (s)','How fast the brakes come on when you press the key',.02,.2,.01,()=>KEYS.brake,(kp,v)=>{KEYS.brake=v}]];
-  const key=()=>'hks-tune2-'+kclass,get=()=>store.get(key())||{},defs=()=>{const kp=Object.assign({},K()),o={};for(const d of D)o[d[0]]=+d[6](kp).toFixed(4);o.keyTurn=3.4;o.keyBack=3.2;o.keyBrake=.05;return o};
-  function apply(kp,ov){KEYS.turn=3.4;KEYS.back=3.2;KEYS.brake=.05;for(const d of D)if(ov[d[0]]!=null)d[7](kp,ov[d[0]]);return kp}
+    ['keyBrake','Key brake bite time (s)','How fast the brakes come on when you press the key',.02,.2,.01,()=>KEYS.brake,(kp,v)=>{KEYS.brake=v}],
+    ['keyTap','Brake tap length (s)','A quick tap on the brake key brakes for at least this long, like squeezing the pedal on and off',0,.8,.02,()=>KEYS.tap,(kp,v)=>{KEYS.tap=v}]];
+  const key=()=>'hks-tune2-'+kclass,get=()=>store.get(key())||{},defs=()=>{const kp=Object.assign({},K()),o={};for(const d of D)o[d[0]]=+d[6](kp).toFixed(4);o.keyTurn=3.4;o.keyBack=3.2;o.keyBrake=.05;o.keyTap=.25;return o};
+  function apply(kp,ov){KEYS.turn=3.4;KEYS.back=3.2;KEYS.brake=.05;KEYS.tap=.25;for(const d of D)if(ov[d[0]]!=null)d[7](kp,ov[d[0]]);return kp}
   function build(){const ov=get(),dv=defs(),kp=P()||apply(Object.assign({},K()),ov);$('tuneCls').textContent=K().name+' kart';
     $('tuneRows').innerHTML=D.map(d=>{const v=ov[d[0]]!=null?ov[d[0]]:dv[d[0]];return `<div class="tr"><div class="tl"><span>${d[1]}</span><output id="to_${d[0]}" class="${ov[d[0]]!=null&&Math.abs(ov[d[0]]-dv[d[0]])>1e-6?'ch':''}">${(+v).toFixed(d[5]>=1?0:2)}</output></div><input type="range" id="ti_${d[0]}" min="${d[3]}" max="${d[4]}" step="${d[5]}" value="${v}">${d[2]?`<div class="th">${d[2]} <em>(default ${(+dv[d[0]]).toFixed(d[5]>=1?0:2)})</em></div>`:`<div class="th"><em>default ${(+dv[d[0]]).toFixed(d[5]>=1?0:2)}</em></div>`}</div>`}).join('');
     for(const d of D){const el=$('ti_'+d[0]);el.oninput=()=>{const v=+el.value,o=get();if(Math.abs(v-dv[d[0]])<1e-6)delete o[d[0]];else o[d[0]]=v;store.set(key(),o);const pk=P();if(pk){d[7](pk,v);player.prof=null}else if(d[0].startsWith('key'))d[7](null,v);
@@ -933,7 +935,7 @@ const TUNE=(()=>{const deg=57.2958,K=()=>C.KARTS[kclass],P=()=>player&&player.kp
   function mark(){$('bTune').textContent=Object.keys(get()).length?'Tune •':'Tune'}
   return{D,on:()=>Object.keys(get()).length>0,apply:kp=>apply(kp,get()),build,mark,
     copy(){const o=get(),txt=JSON.stringify({kart:kclass,changed:o});try{navigator.clipboard.writeText(txt);flash('Copied','paste it to Claude')}catch(e){prompt('Copy these settings',txt)}},
-    reset(){store.set(key(),{});const pk=P();if(pk){const fresh=Object.assign({},K());for(const k in fresh)pk[k]=fresh[k];player.prof=null}KEYS.turn=3.4;KEYS.back=3.2;KEYS.brake=.05;build();mark()}}})();
+    reset(){store.set(key(),{});const pk=P();if(pk){const fresh=Object.assign({},K());for(const k in fresh)pk[k]=fresh[k];player.prof=null}KEYS.turn=3.4;KEYS.back=3.2;KEYS.brake=.05;KEYS.tap=.25;build();mark()}}})();
 function tunedKP(){const b=C.KARTS[kclass];return TUNE.apply(Object.assign({},b))}
 $('bTune').onclick=()=>{const t=$('tune');t.hidden=!t.hidden;if(!t.hidden)TUNE.build();$('bTune').blur()};$('tuneX').onclick=()=>{$('tune').hidden=true};
 $('tuneCopy').onclick=()=>TUNE.copy();$('tuneReset').onclick=()=>TUNE.reset();
@@ -965,13 +967,15 @@ addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
 for(const [id,key] of [['tL','l'],['tR','r'],['tB','b'],['tG','g']]){const el=$(id);
   const on=e=>{e.preventDefault();touch[key]=1;el.classList.add('down');AudioK.start()},off=e=>{e.preventDefault();touch[key]=0;el.classList.remove('down')};
   el.addEventListener('pointerdown',on);el.addEventListener('pointerup',off);el.addEventListener('pointercancel',off);el.addEventListener('pointerleave',off)}
-let kThr=0,kBrk=0,kSteer=0;
+let kThr=0,kBrk=0,kSteer=0,kBrkT=0,kBrkHold=0;
 function readInput(dt){const k=player;if(window.__autoP){C.driveAI(k,window.__autoP,tr,window.__autoP.line||line,window.__autoP.prof||PROF[kclass],karts,dt);if(window.__autoP.flat){k.throttle=1;k.brake=0}if(window.__autoP.forceBrake){k.throttle=0;k.brake=1}if(window.__autoP.noBrake){k.brake=0;if(k.throttle<.05)k.throttle=0}return}let thr=0,brk=0,steer=0,analog=false;
   let gp=null;try{gp=navigator.getGamepads?[...navigator.getGamepads()].find(g=>g&&g.connected):null}catch(e){}
   if(gp){const rt=gp.buttons[7]?gp.buttons[7].value:0,lt=gp.buttons[6]?gp.buttons[6].value:0,sx=gp.axes[0]||0;
     if(rt>.02||lt>.02||Math.abs(sx)>.08){analog=true;thr=rt;brk=lt;const d=Math.abs(sx)<.06?0:sx;steer=-Math.sign(d)*Math.pow(Math.abs(d),1.4)*(1-0.5*Math.min(1,Math.abs(k.vx)/16))}}
   if(!analog){const up=keys.KeyW||keys.ArrowUp||touch.g,dn=keys.KeyS||keys.ArrowDown||keys.Space||touch.b,lf=keys.KeyA||keys.ArrowLeft||touch.l,rt=keys.KeyD||keys.ArrowRight||touch.r;
-    kThr+=C.clamp((up?1:0)-kThr,-dt/.08,dt/.12);kBrk+=C.clamp((dn?1:0)-kBrk,-dt/.06,dt/KEYS.brake);
+    kThr+=C.clamp((up?1:0)-kThr,-dt/.08,dt/.12);// a quick tap on the brake key is a real brake application: squeeze on, hold for a moment, ease off
+    if(dn){kBrkT+=dt;kBrkHold=Math.max(0,KEYS.tap-kBrkT)}else{kBrkT=0;kBrkHold=Math.max(0,kBrkHold-dt)}
+    kBrk+=C.clamp((dn||kBrkHold>0?1:0)-kBrk,-dt/.1,dt/KEYS.brake);
     const tgt=(lf?1:0)-(rt?1:0),lim=1-0.5*Math.min(1,Math.abs(k.vx)/16);
     const rate=tgt===0?KEYS.back:(kSteer!==0&&Math.sign(tgt)!==Math.sign(kSteer)?8:KEYS.turn);kSteer+=C.clamp(tgt*lim-kSteer,-rate*dt,rate*dt);
     thr=kThr;brk=kBrk;steer=kSteer}
