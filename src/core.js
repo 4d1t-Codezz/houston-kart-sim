@@ -455,6 +455,7 @@
   function driveAI(k, ai, tr, line, prof, others, dt) {
     if (ai.pace == null) Object.assign(ai, makeAI(ai.skill != null ? (ai.skill - 0.9) / 0.1 : 0.7));
     if (ai.path) return followPath(k, ai);
+    if (ai.lineUsed !== line) { ai.lineUsed = line; ai.li = null; } // switched lines (own race line <-> shared line): find our place afresh
     const N = line.N, spd = Math.hypot(k.vx, k.vy), L = tr.length, rnd = ai.rnd || Math.random;
     const p = project(line, k.x, k.y, ai.li == null ? nearest(line, k.x, k.y) : ai.li, 6, 10); ai.li = p.i;
     const myLat = p.lat;

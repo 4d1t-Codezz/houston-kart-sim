@@ -163,8 +163,8 @@ details ul{padding-left:18px;margin:8px 0} kbd{font:600 12px var(--mono);backgro
       <button class="opt" type="button" id="kDrift" aria-pressed="false">Drift<small>Hard rear tyres · slides on the throttle</small></button>
     </div></div>
     <div class="grp"><div class="lbl">AI drivers · <span id="aiName" style="color:var(--ink)">Club racer</span></div>
-      <input type="range" id="aiLvl" min="0" max="100" step="1" value="60" aria-label="AI driver skill, 0 to 100">
-      <div class="scale"><span>Rookie</span><span>Club</span><span>Pro</span><span>Alien</span></div></div>
+      <input type="range" id="aiLvl" min="0" max="120" step="1" value="60" aria-label="AI driver skill, 0 to 120">
+      <div class="scale"><span>Rookie</span><span>Club</span><span>Pro</span><span>Alien</span><span>Legend</span></div></div>
     <div class="grp"><div class="lbl">Race options</div><div class="opts">
       <button class="opt" type="button" id="oRev" aria-pressed="false">Reverse grid<small>Fastest drivers start at the back</small></button>
       <button class="opt" type="button" id="oDir" aria-pressed="false">Reverse layout<small>Drive the track the other way round</small></button>
@@ -251,6 +251,10 @@ function main(FIELD){
 const LINE_KP=Object.assign({},KartCore.KARTS.adult,{grip:1.7,gripHi:3.2,gripV0:8,brakeMax:5200});
 const C=KartCore, tr=C.buildTrack(TRACK,{x0:FLOOR.x0,z0:FLOOR.z0,res:FLOOR.res,w:FLOOR.w,h:FLOOR.h,d:FIELD.dT}), line=C.racingLineFast(tr,LINE_KP,{iters:9000,margin:1.1}), N=tr.N, LEN=tr.length;
 tr.cfield={x0:FLOOR.x0,z0:FLOOR.z0,res:FLOOR.res,w:FLOOR.w,h:FLOOR.h,d:FIELD.d}; // collisions: track + pit lane
+// Legend AI (skill over 100): its own racing line, optimised for the kart class it drives (the shared line is built for a
+// reference kart), and corner speeds closer to the grip limit. Not for drift karts, which are quicker on the shared line.
+const AILINE={};function legendLine(cls,lvl){const e=C.clamp((lvl-1)/.2,0,1);if(e<=0||C.KARTS[cls].drift)return null;
+  const L=AILINE[cls]||(AILINE[cls]=C.racingLineFast(tr,C.KARTS[cls],{iters:9000,margin:1.1}));return{line:L,prof:C.speedProfile(L.x,L.y,C.KARTS[cls],.95+.05*e)}}
 const PROF={adult:C.speedProfile(line.x,line.y,C.KARTS.adult),junior:C.speedProfile(line.x,line.y,C.KARTS.junior),drift:C.speedProfile(line.x,line.y,C.KARTS.drift),super:C.speedProfile(line.x,line.y,C.KARTS.super)};
 const $=id=>document.getElementById(id);
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
@@ -959,7 +963,8 @@ function setup(){clearKarts();PIT.nb=0;const kp=C.KARTS[kclass];simTime=0;raceDo
     if(!player){player=makeEntry(tunedKP(),COLORS[0],false,0,NET.name||'You');place(player,GRID[5]);karts.push(player)}
     raceState='countdown';countdown=0;bestRec=null;bestSec=[null,null,null]}
   else{const names=['R. Ortiz','J. Nguyen','M. Okafor','S. Patel','D. Fischer'];const slot=3;const lvl=aiLevel/100;
-    const ais=names.map((n,i)=>makeEntry(kp,COLORS[1+i],true,lvl,n)).sort((a,b)=>revGrid?a.ai.pace-b.ai.pace:b.ai.pace-a.ai.pace);
+    const leg=legendLine(kclass,lvl);
+    const ais=names.map((n,i)=>{const k=makeEntry(kp,COLORS[1+i],true,lvl,n);if(leg){k.ai.line=leg.line;k.ai.prof=leg.prof}return k}).sort((a,b)=>revGrid?a.ai.pace-b.ai.pace:b.ai.pace-a.ai.pace);
     player=makeEntry(tunedKP(),COLORS[0],false,0,NET.name||'You',GARAGE);let a=0;
     if(standStart){for(let j=0;j<6;j++){const k=j===slot?player:ais[a++];k.gridSlot=j;place(k,GRID[j]);karts.push(k);if(k.ai){k.ai.released=true;k.ai.parked=false;k.ai.formation=false}}
       raceState='countdown';FORM.on=false;countdown=0;START.outT=5+.4+Math.random()*2.6;bestRec=null;bestSec=[null,null,null]}
@@ -1186,7 +1191,7 @@ function physics(dt){simTime+=dt;
   for(const k of karts){if(k.remote)continue;const bz=C.bumpAt(BUMPS,k.x,k.y);k.bumpG=bz.g;k.bumpH=bz.h;k.vLim=PIT.isPit(k.x,k.y)?6:0;
     if(k.ai){k.hold=false;if(k.ai.parked){k.throttle=0;k.brake=1;k.steer=0;k.hold=true}else if((go||form)&&(go||k.ai.released)&&!(go&&k.ai.launchAt>simTime)){if(k.finished&&!k.ai.formation&&!k.ai.path){k.ai.formation=true}
         if(k.finished&&k.ai.formation&&!k.ai.path&&!k.ai.pitIn){let d=PIT.entryS-k.s;if(d<-LEN/2)d+=LEN;if(d>3&&d<14){k.ai.path=PIT.inn(PIT.claim());k.ai.pi=0;k.ai.pathV=6;k.ai.pathStop=true;k.ai.pitIn=true}}
-        C.driveAI(k,k.ai,tr,line,PROF[kclass],karts,dt)}else{k.throttle=0;k.brake=1;k.steer=0;k.hold=true}}
+        const own=go&&k.ai.line&&!k.ai.formation;C.driveAI(k,k.ai,tr,own?k.ai.line:line,own?k.ai.prof:PROF[kclass],karts,dt)}else{k.throttle=0;k.brake=1;k.steer=0;k.hold=true}}
     // back on the track after the pit lane: find where we are from scratch (the long reverse pit lane loses the trail)
     if((k.ai&&k.ai.relocate)||(k===player&&k.inPit&&!PIT.isPit(k.x,k.y))){k.hint=C.nearest(tr,k.x,k.y);if(k.ai)k.ai.relocate=false}if(k===player)k.inPit=PIT.isPit(k.x,k.y);
     // Super kart: its fronts wash out if you turn in faster than this corner allows (its speed on the racing line)
@@ -1343,7 +1348,7 @@ $('oStand').setAttribute('aria-pressed',standStart?'true':'false');$('oStand').o
 $('oNight').onclick=()=>{NIGHT.set(!NIGHT.on);$('oNight').setAttribute('aria-pressed',NIGHT.on?'true':'false')};
 {const G={gBase:'base',gAcc:'acc',gStyle:'style',gNum:'num',gHelm:'helm',gHelmA:'helmA',gHD:'hd',gSuit:'suit'};for(const [id,key] of Object.entries(G)){const el=$(id);el.value=GARAGE[key];
   el.oninput=el.onchange=()=>{GARAGE[key]=key==='num'?Math.max(1,Math.min(99,parseInt(el.value)||1)):el.value;store.set('hks-garage',GARAGE)}}}
-const AIN=v=>v<20?'Rookie':v<45?'Casual':v<65?'Club racer':v<85?'Pro':'Alien';
+const AIN=v=>v<20?'Rookie':v<45?'Casual':v<65?'Club racer':v<85?'Pro':v<=100?'Alien':'Legend';
 $('aiLvl').value=aiLevel;$('aiName').textContent=AIN(aiLevel)+' · '+aiLevel;
 $('aiLvl').oninput=e=>{aiLevel=+e.target.value;$('aiName').textContent=AIN(aiLevel)+' · '+aiLevel;store.set('hks-ai',aiLevel)};
 pick('gUltra','gFast',GFX.ultra);
