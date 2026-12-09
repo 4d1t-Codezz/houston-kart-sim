@@ -4,7 +4,7 @@ create table if not exists public.laps (
   id bigint generated always as identity primary key,
   player text not null check (char_length(player) between 4 and 16),
   name text not null check (char_length(name) between 1 and 16),
-  kart_class text not null check (kart_class in ('adult', 'junior', 'drift')),
+  kart_class text not null check (kart_class in ('adult', 'junior', 'drift', 'super')),
   lap_ms integer not null check (lap_ms between 20000 and 180000),
   track text not null check (char_length(track) between 1 and 40),
   created_at timestamptz not null default now()
@@ -32,7 +32,7 @@ create table if not exists public.record_laps (
   player text not null check (char_length(player) between 4 and 16),
   name text not null check (char_length(name) between 1 and 16),
   track text not null check (track ~ '^houston-v[0-9]+r?$'),
-  kart_class text not null check (kart_class in ('adult', 'junior', 'drift')),
+  kart_class text not null check (kart_class in ('adult', 'junior', 'drift', 'super')),
   lap_ms integer not null check (lap_ms between 20000 and 180000),
   sec jsonb not null check (jsonb_typeof(sec) = 'array' and jsonb_array_length(sec) = 3),
   path jsonb not null check (jsonb_typeof(path) = 'array' and jsonb_array_length(path) between lap_ms * 0.115 and lap_ms * 0.125),
@@ -51,3 +51,9 @@ grant select, insert on public.record_laps to anon;
 -- v1.7.0 (new grip physics, so fresh leaderboards and records under track id houston-v17): allow any track version.
 alter table public.record_laps drop constraint if exists record_laps_track_check;
 alter table public.record_laps add constraint record_laps_track_check check (track ~ '^houston-v[0-9]+r?$');
+
+-- v1.14.0: the Super kart class. Run once on an existing project (new projects get it from the tables above).
+alter table public.laps drop constraint if exists laps_kart_class_check;
+alter table public.laps add constraint laps_kart_class_check check (kart_class in ('adult', 'junior', 'drift', 'super'));
+alter table public.record_laps drop constraint if exists record_laps_kart_class_check;
+alter table public.record_laps add constraint record_laps_kart_class_check check (kart_class in ('adult', 'junior', 'drift', 'super'));
