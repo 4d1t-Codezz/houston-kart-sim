@@ -349,7 +349,7 @@ const PITSTALL=[{xa:41.9,xb:48.2,za:41.5,zb:61.5,xc:45.1},{xa:44.2,xb:48.2,za:19
    dd[o]=255*(or+(v-or)*w);dd[o+1]=255*(og+(v*1.0-og)*w);dd[o+2]=255*(ob+(v*1.035-ob)*w);dd[o+3]=255}
  for(let i=0;i<FW*FH;i++){const o=i*4;if(FIELD.blue[i]&&!FIELD.road[i]){em.data[o]=10;em.data[o+1]=120;em.data[o+2]=230}em.data[o+3]=255}
  g.putImageData(im,0,0);ge.putImageData(em,0,0);
- const toPx=(x,y)=>[((x-FLOOR.x0)/FLOOR.res)*R2,((-y-FLOOR.z0)/FLOOR.res)*R2],sc=R2/FLOOR.res,P=PROF.adult,gm=C.KARTS.adult.gripHi*9.81;
+ const toPx=(x,y)=>[((x-FLOOR.x0)/FLOOR.res)*R2,((-y-FLOOR.z0)/FLOOR.res)*R2],sc=R2/FLOOR.res,P=PROF.adult,gm=C.KARTS.adult.grip*9.81;
  g.lineCap='round';g.lineJoin='round';
  const load=i=>Math.min(1,Math.abs(P.k[i])*P.v[i]*P.v[i]/gm+Math.max(0,(P.v[i]-P.v[C.wrap(i+3,N)]))*.35);
  const strokeLine=(off,wid,alpha,col)=>{for(let i=0;i<N;i+=6){g.beginPath();let a=0;for(let j=0;j<=6;j++){const q=C.wrap(i+j,N),[X,Y]=toPx(line.x[q]+line.nx[q]*off,line.y[q]+line.ny[q]*off);j?g.lineTo(X,Y):g.moveTo(X,Y);a+=load(q)}
@@ -897,39 +897,28 @@ function note(t,sec=0){$('note').textContent=t||'';noteT=sec}
 function placeBox(k,i){const b=PIT.boxes[i%PIT.boxes.length];place(k,{x:b.x,y:b.y,psi:b.psi,i:C.nearest(tr,b.x,b.y)})}
 function slotPath(k,g){const tx=Math.cos(g.psi),ty=Math.sin(g.psi);const pts=[[k.x+Math.cos(k.psi)*1.5,k.y+Math.sin(k.psi)*1.5],[g.x-tx*7,g.y-ty*7],[g.x-tx*3,g.y-ty*3],[g.x,g.y]];
   const X=[],Y=[];for(let i=0;i<pts.length-1;i++){const [ax,ay]=pts[i],[bx,by]=pts[i+1],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/.7));for(let j=0;j<n;j++){X.push(ax+(bx-ax)*j/n);Y.push(ay+(by-ay)*j/n)}}X.push(g.x);Y.push(g.y);return{x:X,y:Y}}
-function place(k,g){k.x=g.x;k.y=g.y;k.psi=g.psi;k.vx=k.vy=k.r=0;k.slide=0;k.draft=0;k.delta=0;k.hint=g.i;k.pli=null;k.wash=false;const p=C.project(tr,k.x,k.y,g.i,8,8);k.s=p.s;k.prevS=p.s;k.lat=p.lat}
+function place(k,g){k.x=g.x;k.y=g.y;k.psi=g.psi;k.vx=k.vy=k.r=0;k.slide=0;k.draft=0;k.delta=0;k.hint=g.i;const p=C.project(tr,k.x,k.y,g.i,8,8);k.s=p.s;k.prevS=p.s;k.lat=p.lat}
 function clearKarts(){for(const k of karts)scene.remove(k.mesh);karts=[];if(ghostMesh){scene.remove(ghostMesh);ghostMesh=null}}
 let bestRec=null,curRec=[],bestSec=[null,null,null];
 // The best lap on the track (this kart class and direction), whoever drove it: its sector times are what your sectors
 // are measured against, its path is the ghost, and the live delta counts against it.
-let TB=null;const TBKEY=()=>'hks-trackbest-v23'+(REV?'r':'')+'-'+kclass;
-function loadTB(){const a=store.get(TBKEY()),b=store.get('hks-ghost-v23'+(REV?'r':'')+'-'+kclass);const c=[a,b&&b.t&&b.sec?Object.assign({name:NET.name||'You',mine:true},b):null].filter(r=>r&&r.t&&r.lap&&r.sec);TB=c.sort((x,y)=>x.lap-y.lap)[0]||null;showTB();
+let TB=null;const TBKEY=()=>'hks-trackbest-v24'+(REV?'r':'')+'-'+kclass;
+function loadTB(){const a=store.get(TBKEY()),b=store.get('hks-ghost-v24'+(REV?'r':'')+'-'+kclass);const c=[a,b&&b.t&&b.sec?Object.assign({name:NET.name||'You',mine:true},b):null].filter(r=>r&&r.t&&r.lap&&r.sec);TB=c.sort((x,y)=>x.lap-y.lap)[0]||null;showTB();
   const cls=kclass,key=TBKEY();NET.recGet(cls).then(w=>{if(cls!==kclass||key!==TBKEY())return;
     if(w&&(!TB||w.lap<TB.lap-1e-4)){TB=w;store.set(key,TB);showTB()}else if(TB&&TB.mine&&(!w||TB.lap<w.lap-1e-4))NET.recPut(cls,TB)})}
 function showTB(){$('rec').innerHTML=TB?fmt(TB.lap)+' <small style="color:var(--dim)">'+String(TB.name||'').replace(/[<>&]/g,'').split(' ').pop().slice(0,8).toUpperCase()+'</small>':'–'}const SES={best:[null,null,null],popT:0};
 // Live handling tune: sliders write straight into the player's own copy of the kart settings (saved per class).
-const KEYS={turn:3.4,back:3.2,brake:.05,tap:.25};
+const KEYS={turn:3.4,back:6.5};
 const TUNE=(()=>{const deg=57.2958,K=()=>C.KARTS[kclass],P=()=>player&&player.kp!==K()?player.kp:null;
   const D=[
-    ['grip','Grip at low speed (g)','How hard the kart can corner in slow corners. Corner speeds for the wash-out follow this',1.2,3.5,.05,kp=>kp.grip,(kp,v)=>{kp.grip=v}],
-    ['gripHi','Grip at top speed (g)','How hard the kart can corner at 35 mph',1.2,3.5,.05,kp=>kp.gripHi??kp.grip,(kp,v)=>{kp.gripHi=v}],
-    ['washOver','Too fast by','How far over a corner\'s speed you can turn in before the fronts wash out (1.12 = 12% over)',1,1.5,.01,kp=>kp.washOver,(kp,v)=>{kp.washOver=v}],
-    ['washGrip','Front grip when washed out','Share of grip the fronts keep while washed out. Lower = goes straighter',.05,.8,.05,kp=>kp.washGrip,(kp,v)=>{kp.washGrip=v}],
-    ['washDrag','Wash-out drag (g)','How much speed sliding fronts scrub off',0,.4,.01,kp=>kp.washDrag,(kp,v)=>{kp.washDrag=v}],
-    ['biteKick','Rear step-out when the fronts bite','How far the rear slides when the fronts grip again',0,1.2,.05,kp=>kp.biteKick,(kp,v)=>{kp.biteKick=v}],
-    ['usScrub','Running-wide drag (g)','Speed lost running a bit wide at the grip limit',0,.3,.01,kp=>kp.usScrub,(kp,v)=>{kp.usScrub=v}],
-    ['powerSlide','Throttle rear slide','How much throttle loosens the rear on the exit',0,.8,.01,kp=>kp.powerSlide,(kp,v)=>{kp.powerSlide=v}],
-    ['slideAngle','Rear slide angle','How far the back swings out when the rear slides (radians at a full slide)',0,.7,.02,kp=>kp.slideAngle,(kp,v)=>{kp.slideAngle=v}],
-    ['slideScrub','Rear slide drag','How much speed a rear slide costs',0,3,.1,kp=>kp.slideScrub,(kp,v)=>{kp.slideScrub=v}],
+    ['grip','Grip (g)','How hard the kart can corner',1.2,3.5,.05,kp=>kp.grip,(kp,v)=>{kp.grip=v}],
     ['yawResp','Turn-in sharpness','How quickly the kart rotates to the steering',4,20,.5,kp=>kp.yawResp,(kp,v)=>{kp.yawResp=v}],
     ['brakeMax','Brake force (N)','',1500,7000,50,kp=>kp.brakeMax,(kp,v)=>{kp.brakeMax=v}],
     ['steerMax','Steering lock (rad)','',.35,.95,.01,kp=>kp.steerMax,(kp,v)=>{kp.steerMax=v}],
     ['keyTurn','Key steering speed','How fast the wheel turns while a key is held',1.5,9,.1,()=>KEYS.turn,(kp,v)=>{KEYS.turn=v}],
-    ['keyBack','Key steering return','How fast the wheel re-centres when you let go',1,10,.1,()=>KEYS.back,(kp,v)=>{KEYS.back=v}],
-    ['keyBrake','Key brake bite time (s)','How fast the brakes come on when you press the key',.02,.2,.01,()=>KEYS.brake,(kp,v)=>{KEYS.brake=v}],
-    ['keyTap','Brake tap length (s)','A quick tap on the brake key brakes for at least this long, like squeezing the pedal on and off',0,.8,.02,()=>KEYS.tap,(kp,v)=>{KEYS.tap=v}]];
-  const key=()=>'hks-tune3-'+kclass,get=()=>store.get(key())||{},defs=()=>{const kp=Object.assign({},K()),o={};for(const d of D)o[d[0]]=+d[6](kp).toFixed(4);o.keyTurn=3.4;o.keyBack=3.2;o.keyBrake=.05;o.keyTap=.25;return o};
-  function apply(kp,ov){KEYS.turn=3.4;KEYS.back=3.2;KEYS.brake=.05;KEYS.tap=.25;for(const d of D)if(ov[d[0]]!=null)d[7](kp,ov[d[0]]);return kp}
+    ['keyBack','Key steering return','How fast the wheel re-centres when you let go',1,10,.1,()=>KEYS.back,(kp,v)=>{KEYS.back=v}]];
+  const key=()=>'hks-tune4-'+kclass,get=()=>store.get(key())||{},defs=()=>{const kp=Object.assign({},K()),o={};for(const d of D)o[d[0]]=+d[6](kp).toFixed(4);o.keyTurn=3.4;o.keyBack=6.5;return o};
+  function apply(kp,ov){KEYS.turn=3.4;KEYS.back=6.5;for(const d of D)if(ov[d[0]]!=null)d[7](kp,ov[d[0]]);return kp}
   function build(){const ov=get(),dv=defs(),kp=P()||apply(Object.assign({},K()),ov);$('tuneCls').textContent=K().name+' kart';
     $('tuneRows').innerHTML=D.map(d=>{const v=ov[d[0]]!=null?ov[d[0]]:dv[d[0]];return `<div class="tr"><div class="tl"><span>${d[1]}</span><output id="to_${d[0]}" class="${ov[d[0]]!=null&&Math.abs(ov[d[0]]-dv[d[0]])>1e-6?'ch':''}">${(+v).toFixed(d[5]>=1?0:2)}</output></div><input type="range" id="ti_${d[0]}" min="${d[3]}" max="${d[4]}" step="${d[5]}" value="${v}">${d[2]?`<div class="th">${d[2]} <em>(default ${(+dv[d[0]]).toFixed(d[5]>=1?0:2)})</em></div>`:`<div class="th"><em>default ${(+dv[d[0]]).toFixed(d[5]>=1?0:2)}</em></div>`}</div>`}).join('');
     for(const d of D){const el=$('ti_'+d[0]);el.oninput=()=>{const v=+el.value,o=get();if(Math.abs(v-dv[d[0]])<1e-6)delete o[d[0]];else o[d[0]]=v;store.set(key(),o);const pk=P();if(pk){d[7](pk,v);player.prof=null}else if(d[0].startsWith('key'))d[7](null,v);
@@ -937,14 +926,14 @@ const TUNE=(()=>{const deg=57.2958,K=()=>C.KARTS[kclass],P=()=>player&&player.kp
   function mark(){$('bTune').textContent=Object.keys(get()).length?'Tune •':'Tune'}
   return{D,on:()=>Object.keys(get()).length>0,apply:kp=>apply(kp,get()),build,mark,
     copy(){const o=get(),txt=JSON.stringify({kart:kclass,changed:o});try{navigator.clipboard.writeText(txt);flash('Copied','paste it to Claude')}catch(e){prompt('Copy these settings',txt)}},
-    reset(){store.set(key(),{});const pk=P();if(pk){const fresh=Object.assign({},K());for(const k in fresh)pk[k]=fresh[k];player.prof=null}KEYS.turn=3.4;KEYS.back=3.2;KEYS.brake=.05;KEYS.tap=.25;build();mark()}}})();
+    reset(){store.set(key(),{});const pk=P();if(pk){const fresh=Object.assign({},K());for(const k in fresh)pk[k]=fresh[k];player.prof=null}KEYS.turn=3.4;KEYS.back=6.5;build();mark()}}})();
 function tunedKP(){const b=C.KARTS[kclass];return TUNE.apply(Object.assign({},b))}
 $('bTune').onclick=()=>{const t=$('tune');t.hidden=!t.hidden;if(!t.hidden)TUNE.build();$('bTune').blur()};$('tuneX').onclick=()=>{$('tune').hidden=true};
 $('tuneCopy').onclick=()=>TUNE.copy();$('tuneReset').onclick=()=>TUNE.reset();
 function setup(){clearKarts();PIT.nb=0;const kp=C.KARTS[kclass];simTime=0;raceDone=false;
   SLOTMARK.visible=false;FORM.on=false;
   if(mode==='practice'){player=makeEntry(tunedKP(),COLORS[0],false,0,'You',GARAGE);karts=[player];placeBox(player,2);player.leftPit=false;raceState='go';
-    const saved=store.get('hks-ghost-v23'+(REV?'r':'')+'-'+kclass);bestRec=saved&&saved.t?saved:null;player.best=bestRec?bestRec.lap:null;bestSec=(bestRec&&bestRec.sec)||[null,null,null];
+    const saved=store.get('hks-ghost-v24'+(REV?'r':'')+'-'+kclass);bestRec=saved&&saved.t?saved:null;player.best=bestRec?bestRec.lap:null;bestSec=(bestRec&&bestRec.sec)||[null,null,null];
     ghostMesh=kartMesh(0xffffff,true);ghostMesh.visible=false}
   else if(mode==='online'){const ids=Object.keys(NET.slots||{}).sort((a,b)=>NET.slots[a]-NET.slots[b]);
     for(const pid of ids){const slot=NET.slots[pid],isP=pid===NET.id,mem=NET.members.find(m=>m.id===pid);const k=makeEntry(kp,COLORS[slot%6],false,0,isP?(NET.name||'You'):((mem&&mem.name)||'Driver'),isP?GARAGE:(mem&&mem.liv)||null);place(k,GRID[slot%6]);if(!isP){k.remote=true;k.netId=pid}karts.push(k);if(isP)player=k}
@@ -969,17 +958,14 @@ addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
 for(const [id,key] of [['tL','l'],['tR','r'],['tB','b'],['tG','g']]){const el=$(id);
   const on=e=>{e.preventDefault();touch[key]=1;el.classList.add('down');AudioK.start()},off=e=>{e.preventDefault();touch[key]=0;el.classList.remove('down')};
   el.addEventListener('pointerdown',on);el.addEventListener('pointerup',off);el.addEventListener('pointercancel',off);el.addEventListener('pointerleave',off)}
-let kThr=0,kBrk=0,kSteer=0,kBrkT=0,kBrkHold=0;
+let kThr=0,kBrk=0,kSteer=0;
 function readInput(dt){const k=player;if(window.__autoP){C.driveAI(k,window.__autoP,tr,window.__autoP.line||line,window.__autoP.prof||PROF[kclass],karts,dt);if(window.__autoP.flat){k.throttle=1;k.brake=0}if(window.__autoP.forceBrake){k.throttle=0;k.brake=1}if(window.__autoP.noBrake){k.brake=0;if(k.throttle<.05)k.throttle=0}return}let thr=0,brk=0,steer=0,analog=false;
   let gp=null;try{gp=navigator.getGamepads?[...navigator.getGamepads()].find(g=>g&&g.connected):null}catch(e){}
   if(gp){const rt=gp.buttons[7]?gp.buttons[7].value:0,lt=gp.buttons[6]?gp.buttons[6].value:0,sx=gp.axes[0]||0;
     if(rt>.02||lt>.02||Math.abs(sx)>.08){analog=true;thr=rt;brk=lt;const d=Math.abs(sx)<.06?0:sx;steer=-Math.sign(d)*Math.pow(Math.abs(d),1.4)*(1-0.5*Math.min(1,Math.abs(k.vx)/16))}}
   if(!analog){const up=keys.KeyW||keys.ArrowUp||touch.g,dn=keys.KeyS||keys.ArrowDown||keys.Space||touch.b,lf=keys.KeyA||keys.ArrowLeft||touch.l,rt=keys.KeyD||keys.ArrowRight||touch.r;
-    kThr+=C.clamp((up?1:0)-kThr,-dt/.08,dt/.12);// a quick tap on the brake key is a real brake application: squeeze on, hold for a moment, ease off
-    if(dn){kBrkT+=dt;kBrkHold=Math.max(0,KEYS.tap-kBrkT)}else{kBrkT=0;kBrkHold=Math.max(0,kBrkHold-dt)}
-    kBrk+=C.clamp((dn||kBrkHold>0?1:0)-kBrk,-dt/.1,dt/KEYS.brake);
-    // at speed a full key press asks for just past what the fronts can use (like squeezing a wheel), not a wash-out's worth of lock
-    const av=Math.abs(k.vx),tgt=(lf?1:0)-(rt?1:0),lim=Math.min(1-0.5*Math.min(1,av/16),1.25*Math.atan(k.kp.L*C.gripAt(k.kp,av)*C.G/Math.max(av*av,1))/k.kp.steerMax);
+    kThr+=C.clamp((up?1:0)-kThr,-dt/.08,dt/.12);kBrk+=C.clamp((dn?1:0)-kBrk,-dt/.06,dt/.1);
+    const tgt=(lf?1:0)-(rt?1:0),lim=1-0.5*Math.min(1,Math.abs(k.vx)/16);
     const rate=tgt===0?KEYS.back:(kSteer!==0&&Math.sign(tgt)!==Math.sign(kSteer)?8:KEYS.turn);kSteer+=C.clamp(tgt*lim-kSteer,-rate*dt,rate*dt);
     thr=kThr;brk=kBrk;steer=kSteer}
   if(raceState==='countdown'){thr=0;brk=0}
@@ -1074,7 +1060,7 @@ function toggleMute(){const m=AudioK.toggle();$('bMute').textContent=m?'Muted':'
 
 // ---- Online: global leaderboard and live multiplayer through Supabase (off unless the build includes online settings).
 const NET=(()=>{const cfg=window.HKS_ONLINE;let sb=null;try{if(cfg&&cfg.url&&cfg.key&&window.supabase)sb=window.supabase.createClient(cfg.url,cfg.key,{auth:{persistSession:false,autoRefreshToken:false},realtime:{params:{eventsPerSecond:25}}})}catch(e){sb=null}
-  const TRACK='houston-v23'+(REV?'r':''),id=store.get('hks-id')||(()=>{const v='p'+Math.random().toString(36).slice(2,11);store.set('hks-id',v);return v})();
+  const TRACK='houston-v24'+(REV?'r':''),id=store.get('hks-id')||(()=>{const v='p'+Math.random().toString(36).slice(2,11);store.set('hks-id',v);return v})();
   const N={on:!!sb,id,name:store.get('hks-name')||'',room:null,ch:null,members:[],host:false,startAt:0,slots:null,cls:'adult',remote:new Map(),lastSend:0,goSim:0,onChange:null,onStart:null,
     async top(cls){if(!sb)return null;const {data,error}=await sb.from('leaderboard').select('player,name,lap_ms').eq('track',TRACK).eq('kart_class',cls).order('lap_ms',{ascending:true}).limit(10);if(error)throw error;return data},
     async rank(cls,ms){if(!sb)return null;const {count,error}=await sb.from('leaderboard').select('player',{count:'exact',head:true}).eq('track',TRACK).eq('kart_class',cls).lt('lap_ms',ms);if(error)return null;return(count||0)+1},
@@ -1107,7 +1093,7 @@ function onLine(k){const t=simTime;
     if(!k.remote&&!(k===player&&TUNE.on())&&k.rec&&k.rec.length/4>=lap*30-3&&k.sec.every(v=>v!=null)&&(TB==null||lap<TB.lap)){const nm=k===player?(NET.name||'You'):k.name;
       TB={lap,t:k.rec.slice(),sec:k.sec.slice(),name:nm,mine:k===player};store.set(TBKEY(),TB);showTB();if(k===player)NET.recPut(kclass,TB);else note('Track record · '+nm+' '+fmt(lap),4)}
     if(k===player){$('last').textContent=fmt(lap);const isBest=k.best==null||lap<k.best;
-      if(isBest){k.best=lap;$('best').textContent=fmt(lap);if(!TUNE.on())NET.submit(kclass,lap);if(mode==='practice'&&!TUNE.on()){bestRec={lap,t:curRec.slice(),sec:k.sec.slice()};bestSec=k.sec.slice();store.set('hks-ghost-v23'+(REV?'r':'')+'-'+kclass,bestRec)}flash('Best lap',fmt(lap))}
+      if(isBest){k.best=lap;$('best').textContent=fmt(lap);if(!TUNE.on())NET.submit(kclass,lap);if(mode==='practice'&&!TUNE.on()){bestRec={lap,t:curRec.slice(),sec:k.sec.slice()};bestSec=k.sec.slice();store.set('hks-ghost-v24'+(REV?'r':'')+'-'+kclass,bestRec)}flash('Best lap',fmt(lap))}
       else flash(fmt(lap),'+'+(lap-k.best).toFixed(3))}
     else if(k.best==null||lap<k.best)k.best=lap;
     if(isRace()&&k.lap>=raceLapsN()&&!k.finished){k.finished=true;k.finishT=mode==='online'?t-NET.goSim:t}
@@ -1171,8 +1157,6 @@ function physics(dt){simTime+=dt;
         C.driveAI(k,k.ai,tr,line,PROF[kclass],karts,dt)}else{k.throttle=0;k.brake=1;k.steer=0;k.hold=true}}
     // back on the track after the pit lane: find where we are from scratch (the long reverse pit lane loses the trail)
     if((k.ai&&k.ai.relocate)||(k===player&&k.inPit&&!PIT.isPit(k.x,k.y))){k.hint=C.nearest(tr,k.x,k.y);if(k.ai)k.ai.relocate=false}if(k===player)k.inPit=PIT.isPit(k.x,k.y);
-    // the player's fronts wash out if they turn in faster than this corner allows (its speed on the racing line)
-    if(k===player){if(k.vLim||k.inPit){k.vPlan=null;k.pli=null}else{const pr=k.prof||(k.prof=C.speedProfile(line.x,line.y,k.kp)),q=C.project(line,k.x,k.y,k.pli??C.nearest(line,k.x,k.y),6,10);k.pli=q.i;k.vPlan=pr.v[q.i]}}
     C.stepKart(k,dt);const hit=C.collideWalls(k,tr);if(k===player&&hit>1.2)AudioK.thump(hit);
     if(k.ai){if(Math.abs(k.vx)<.6&&go&&!k.finished){k.stuck+=dt;if(k.stuck>2){const i=k.hint;place(k,{x:tr.x[i],y:tr.y[i],psi:Math.atan2(tr.ty[i],tr.tx[i]),i});k.ai.li=null;k.vx=3;k.slide=0;k.stuck=0}}else k.stuck=0}}
   if(karts.length>1){C.collideKarts(karts);if(player.bump>1.5)AudioK.thump(player.bump);for(const k of karts)k.bump=0;C.slipstream(karts,dt)}
@@ -1204,7 +1188,7 @@ function updateCamera(dt){const k=player;const c=Math.cos(k.psi),s=Math.sin(k.ps
     const jx=(Math.sin(t*71)+Math.sin(t*113)*.6+Math.sin(t*23)*.5)*vib,jy=(Math.sin(t*89)+Math.sin(t*131)*.5+Math.sin(t*17)*.6)*vib;
     if(HC.psiF===null)HC.psiF=k.psi;{let dp=k.psi-HC.psiF;dp=Math.atan2(Math.sin(dp),Math.cos(dp));HC.psiF+=dp*Math.min(1,dt*15)}
     const lx=HC_EYE.x-HC.pitch*.25,ly=HC.slide*.3-.55*Math.sin(HC.lean);const hx=k.x+c*lx-s*ly,hy=k.y+s*lx+c*ly;
-    camera.position.set(hx+jx*.5,HC_EYE.y+(k.bumpH||0)*.8+jy,-hy);
+    camera.position.set(hx+jx*.5,HC_EYE.y-.06+(k.bumpH||0)*.8+jy,-hy);
     const lk=HC.look,la=Math.abs(lk)/2.094;camera.rotation.set(-.2*(1-.6*la)+HC.pitch+jy*.6,HC.psiF-Math.PI/2+HC.yawOff*(1-la)+lk,-HC.lean*.75*(1-la)+jx*.8);
     const hf=(camera.aspect<1?96:80)+(POST?8:0);if(camera.fov!==hf){camera.fov=hf;camera.updateProjectionMatrix()}camInit=true;return}
   let tp,tl,fov=68;
@@ -1313,7 +1297,7 @@ $('bQuick').onclick=()=>{if(!NET.name){$('dName').focus();return}$('roomCode').v
 async function refreshLB(){$('lbClass').textContent=kclass==='adult'?'Adult':kclass==='junior'?'Junior':'Drift';const body=$('lbBody'),note=$('lbNote');
   if(!NET.on){body.innerHTML='';note.textContent='The world leaderboard is not set up in this build. Your own best laps are still saved on this device.';return}
   note.textContent='Loading…';try{const rows=await NET.top(kclass);body.innerHTML=(rows||[]).map((r,i)=>'<tr class="'+(r.player===NET.id?'me':'')+'"><td>'+(i+1)+'</td><td>'+String(r.name).replace(/[<>&]/g,'')+'</td><td>'+fmt(r.lap_ms/1000)+'</td></tr>').join('')||'';
-    const s=store.get('hks-ghost-v23'+(REV?'r':'')+'-'+kclass);let mine='';if(s&&s.lap){const rk=await NET.rank(kclass,Math.round(s.lap*1000));if(rk)mine=' Your best '+fmt(s.lap)+' ranks #'+rk+'.'}
+    const s=store.get('hks-ghost-v24'+(REV?'r':'')+'-'+kclass);let mine='';if(s&&s.lap){const rk=await NET.rank(kclass,Math.round(s.lap*1000));if(rk)mine=' Your best '+fmt(s.lap)+' ranks #'+rk+'.'}
     note.textContent=(rows&&rows.length?'Best lap per driver, all players.':'No laps yet: set the first one.')+(NET.name?mine:' Enter a driver name to post your laps.')}catch(e){note.textContent='Could not reach the leaderboard right now.'}}
 function setClass(c){kclass=c;for(const [id,v] of [['kAdult','adult'],['kJunior','junior'],['kDrift','drift']])$(id).setAttribute('aria-pressed',c===v?'true':'false');showMyBest()}
 $('kAdult').onclick=()=>setClass('adult');$('kJunior').onclick=()=>setClass('junior');$('kDrift').onclick=()=>setClass('drift');
@@ -1331,7 +1315,7 @@ pick('gUltra','gFast',GFX.ultra);
 $('gUltra').onclick=()=>{if(!GFX.ultra){store.set('hks-gfx','ultra');location.reload()}};$('gFast').onclick=()=>{if(GFX.ultra){store.set('hks-gfx','fast');location.reload()}};
 {const eng=store.get('hks-engine')||'v10';AudioK.setEngine(eng);const bs=[...document.querySelectorAll('#engOpts .opt')];const mark=k=>bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.eng===k?'true':'false'));mark(eng);
  bs.forEach(b=>b.onclick=()=>{const k=b.dataset.eng;AudioK.setEngine(k);store.set('hks-engine',k);mark(k)})}
-function showMyBest(){const s=store.get('hks-ghost-v23'+(REV?'r':'')+'-'+kclass);$('myBest').textContent=s&&s.lap?fmt(s.lap):'–';refreshLB();netUI()}
+function showMyBest(){const s=store.get('hks-ghost-v24'+(REV?'r':'')+'-'+kclass);$('myBest').textContent=s&&s.lap?fmt(s.lap):'–';refreshLB();netUI()}
 function startSession(){TUNE.mark();HC.psiF=null;endT=null;raceDone=false;setup();running=true;paused=false;camInit=false;camMode=0;$('bCam').textContent=CAMN[0];$('menu').hidden=true;['timing','pos','dash','map','tools'].forEach(id=>$(id).hidden=false);
   let coarse=false;try{coarse=matchMedia('(pointer:coarse)').matches}catch(e){}$('touch').hidden=!coarse;
   $('lights').hidden=!isRace()||FORM.on;$('lights').querySelectorAll('i').forEach(i=>i.className='');resize();AudioK.start();
