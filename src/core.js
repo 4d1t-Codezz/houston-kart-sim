@@ -4,8 +4,8 @@
   const G = 9.81;
   const KARTS = {
     adult: { name: 'Adult', mass: 245, Iz: 52, L: 1.05, power: 14900, fMax: 1250, vMax: 15.65, regen: 120,
-      brakeMax: 3300, vRev: 5.5, revForce: 1700, grip: 1.8, gripHi: 3.2, gripV0: 8, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018,
-      muF: 1.8, muR: 1.89, smoothTyres: true, tyreF: [0.09, 0.1], tyreR: [0.07, 0], rearCatch: 1.5, brakeFront: 0.4, hcg: 0.24, loadSens: 0.3, pitchRate: 9 },
+      brakeMax: 3300, vRev: 5.5, revForce: 1700, grip: 1.7, gripHi: 3.2, gripV0: 8, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018,
+      muF: 1.7, muR: 1.785, smoothTyres: true, tyreF: [0.09, 0.1], tyreR: [0.07, 0], rearCatch: 1.5, brakeFront: 0.4, hcg: 0.24, loadSens: 0.3, pitchRate: 9 },
     drift: { name: 'Drift', mass: 240, Iz: 50, L: 1.05, power: 12500, fMax: 1150, vMax: 13.4, regen: 200,
       brakeMax: 2050, vRev: 5, revForce: 1600, grip: 1.35, yawResp: 9, latGrip: 13, steerMax: 0.7, steerFade: 1000, cda: 0.62, crr: 0.016, drift: true, muF: 1.5, muR: 1.4 },
     junior: { name: 'Junior', mass: 190, Iz: 40, L: 1.0, power: 4500, fMax: 720, vMax: 8.94, regen: 100,
@@ -177,7 +177,7 @@
     if (sliding && k.steer * beta0 > 0) dCmd = Math.sign(k.steer) * Math.min(Math.abs(dCmd), Math.max(0.03, Math.abs(betaF) * 0.8));
     else if (Math.abs(k.steer) < 0.15 && Math.abs(beta0) > 0.06 && (!kp.rearCatch || sliding)) dCmd = betaF * 0.8; // hands off: caster lets the wheels follow the slide
     else if (kp.rearCatch) { // steering into the turn: no more lock than the front tyres can use at this speed (drivers feel where it stops biting)
-      const gsc = kp.gripHi != null ? gripAt(kp, v) / kp.grip : 1, dUse = Math.atan(L * Math.min(kp.muF, kp.muR) * gsc * G / Math.max(v * v, 1)) + 0.02;
+      const gsc = kp.gripHi != null ? gripAt(kp, v) / kp.grip : 1, dUse = (Math.atan(L * Math.min(kp.muF, kp.muR) * gsc * G / Math.max(v * v, 1)) + 0.02) * (kp.capMul || 1);
       dCmd = clamp(dCmd, -dUse, dUse); }
     k.delta += clamp(dCmd - k.delta, -4.2 * dt, 4.2 * dt);
     const thr = k.throttle, brk = k.brake, bg = k.bumpG == null ? 1 : k.bumpG, dr = k.draft || 0;
@@ -308,12 +308,14 @@
         const IZ = kp.Iz * 6; // compliant bumper: the hit is spread out, so the tyres soak up much of the yaw
         const rxn = rx * nY - ry * nX, j = (-(1 + 0.15) * vn) / (1 / kp.mass + (rxn * rxn) / IZ);
         const tX = -nY, tY = nX, vt = vpx * tX + vpy * tY, rxt = rx * tY - ry * tX;
-        const jt = clamp(-vt / (1 / kp.mass + (rxt * rxt) / IZ), -0.22 * j, 0.22 * j);
+        const wf = kp.wallFric || 0.4, jt = clamp(-vt / (1 / kp.mass + (rxt * rxt) / IZ), -wf * j, wf * j);
         const nVx = WX + (j * nX + jt * tX) / kp.mass, nVy = WY + (j * nY + jt * tY) / kp.mass;
         k.r += clamp((rxn * j + rxt * jt) / IZ, -1.2, 1.2);
         k.vx = c * nVx + s * nVy; k.vy = -s * nVx + c * nVy;
       }
       if (impact > 0.3) k.wallT = Math.max(k.wallT || 0, Math.min(0.22, 0.06 + impact * 0.03));
+      // a real hit (not a brush) crumples the bumper and costs speed: the barrier is never a free brake
+      if (impact > 1.5) { const f = 1 - Math.min(0.6, (kp.wallHit || 0.1) * (impact - 1.5)); k.vx *= f; k.vy *= f; }
       // Pinned nose-first at low speed: let steering (or the wall's slope) pivot the nose off so you can always drive away.
       const cl = Math.hypot(cnX, cnY);
       if (front && cl > 1e-6 && Math.abs(k.vx) < 2.5) {
@@ -327,7 +329,7 @@
           const c3 = Math.cos(k.psi), s3 = Math.sin(k.psi); k.vx = c3 * WX + s3 * WY; k.vy = -s3 * WX + c3 * WY;
         }
       }
-      k.scrape = 1; if (Math.abs(k.vx) > 1) k.vx *= 1 - 0.7 * dt; // rubbing the barrier always costs a little
+      k.scrape = 1; if (Math.abs(k.vx) > 1) k.vx *= 1 - (kp.wallScrape || 2) * dt; // rubbing the barrier always costs a little
     } else k.scrape = 0;
     // Centre ever ends up past the wall line: put it back on the track.
     const dc = sdf(f, k.x, k.y);

@@ -239,7 +239,7 @@ const FLOOR=/*FLOOR*/;
 <script>
 function main(FIELD){
 'use strict';
-const C=KartCore, tr=C.buildTrack(TRACK,{x0:FLOOR.x0,z0:FLOOR.z0,res:FLOOR.res,w:FLOOR.w,h:FLOOR.h,d:FIELD.dT}), line=C.racingLineFast(tr,C.KARTS.adult,{iters:9000,margin:.8}), N=tr.N, LEN=tr.length;
+const C=KartCore, tr=C.buildTrack(TRACK,{x0:FLOOR.x0,z0:FLOOR.z0,res:FLOOR.res,w:FLOOR.w,h:FLOOR.h,d:FIELD.dT}), line=C.racingLineFast(tr,C.KARTS.adult,{iters:9000,margin:1.1}), N=tr.N, LEN=tr.length;
 tr.cfield={x0:FLOOR.x0,z0:FLOOR.z0,res:FLOOR.res,w:FLOOR.w,h:FLOOR.h,d:FIELD.d}; // collisions: track + pit lane
 const PROF={adult:C.speedProfile(line.x,line.y,C.KARTS.adult),junior:C.speedProfile(line.x,line.y,C.KARTS.junior),drift:C.speedProfile(line.x,line.y,C.KARTS.drift)};
 const $=id=>document.getElementById(id);
@@ -894,15 +894,15 @@ function clearKarts(){for(const k of karts)scene.remove(k.mesh);karts=[];if(ghos
 let bestRec=null,curRec=[],bestSec=[null,null,null];
 // The best lap on the track (this kart class and direction), whoever drove it: its sector times are what your sectors
 // are measured against, its path is the ghost, and the live delta counts against it.
-let TB=null;const TBKEY=()=>'hks-trackbest-v18'+(REV?'r':'')+'-'+kclass;
-function loadTB(){const a=store.get(TBKEY()),b=store.get('hks-ghost-v18'+(REV?'r':'')+'-'+kclass);const c=[a,b&&b.t&&b.sec?Object.assign({name:NET.name||'You',mine:true},b):null].filter(r=>r&&r.t&&r.lap&&r.sec);TB=c.sort((x,y)=>x.lap-y.lap)[0]||null;showTB();
+let TB=null;const TBKEY=()=>'hks-trackbest-v19'+(REV?'r':'')+'-'+kclass;
+function loadTB(){const a=store.get(TBKEY()),b=store.get('hks-ghost-v19'+(REV?'r':'')+'-'+kclass);const c=[a,b&&b.t&&b.sec?Object.assign({name:NET.name||'You',mine:true},b):null].filter(r=>r&&r.t&&r.lap&&r.sec);TB=c.sort((x,y)=>x.lap-y.lap)[0]||null;showTB();
   const cls=kclass,key=TBKEY();NET.recGet(cls).then(w=>{if(cls!==kclass||key!==TBKEY())return;
     if(w&&(!TB||w.lap<TB.lap-1e-4)){TB=w;store.set(key,TB);showTB()}else if(TB&&TB.mine&&(!w||TB.lap<w.lap-1e-4))NET.recPut(cls,TB)})}
 function showTB(){$('rec').innerHTML=TB?fmt(TB.lap)+' <small style="color:var(--dim)">'+String(TB.name||'').replace(/[<>&]/g,'').split(' ').pop().slice(0,8).toUpperCase()+'</small>':'–'}const SES={best:[null,null,null],popT:0};
 function setup(){clearKarts();PIT.nb=0;const kp=C.KARTS[kclass];simTime=0;raceDone=false;
   SLOTMARK.visible=false;FORM.on=false;
   if(mode==='practice'){player=makeEntry(kp,COLORS[0],false,0,'You',GARAGE);karts=[player];placeBox(player,2);player.leftPit=false;raceState='go';
-    const saved=store.get('hks-ghost-v18'+(REV?'r':'')+'-'+kclass);bestRec=saved&&saved.t?saved:null;player.best=bestRec?bestRec.lap:null;bestSec=(bestRec&&bestRec.sec)||[null,null,null];
+    const saved=store.get('hks-ghost-v19'+(REV?'r':'')+'-'+kclass);bestRec=saved&&saved.t?saved:null;player.best=bestRec?bestRec.lap:null;bestSec=(bestRec&&bestRec.sec)||[null,null,null];
     ghostMesh=kartMesh(0xffffff,true);ghostMesh.visible=false}
   else if(mode==='online'){const ids=Object.keys(NET.slots||{}).sort((a,b)=>NET.slots[a]-NET.slots[b]);
     for(const pid of ids){const slot=NET.slots[pid],isP=pid===NET.id,mem=NET.members.find(m=>m.id===pid);const k=makeEntry(kp,COLORS[slot%6],false,0,isP?(NET.name||'You'):((mem&&mem.name)||'Driver'),isP?GARAGE:(mem&&mem.liv)||null);place(k,GRID[slot%6]);if(!isP){k.remote=true;k.netId=pid}karts.push(k);if(isP)player=k}
@@ -935,7 +935,7 @@ function readInput(dt){const k=player;if(window.__autoP){C.driveAI(k,window.__au
   if(!analog){const up=keys.KeyW||keys.ArrowUp||touch.g,dn=keys.KeyS||keys.ArrowDown||keys.Space||touch.b,lf=keys.KeyA||keys.ArrowLeft||touch.l,rt=keys.KeyD||keys.ArrowRight||touch.r;
     kThr+=C.clamp((up?1:0)-kThr,-dt/.08,dt/.12);kBrk+=C.clamp((dn?1:0)-kBrk,-dt/.06,dt/.1);
     const tgt=(lf?1:0)-(rt?1:0),lim=1-0.5*Math.min(1,Math.abs(k.vx)/16);
-    const rate=tgt===0?6.5:(kSteer!==0&&Math.sign(tgt)!==Math.sign(kSteer)?8:3.4);kSteer+=C.clamp(tgt*lim-kSteer,-rate*dt,rate*dt);
+    const rate=tgt===0?3.2:(kSteer!==0&&Math.sign(tgt)!==Math.sign(kSteer)?8:3.4);kSteer+=C.clamp(tgt*lim-kSteer,-rate*dt,rate*dt);
     thr=kThr;brk=kBrk;steer=kSteer}
   if(raceState==='countdown'){thr=0;brk=0}
   k.throttle=thr;k.brake=brk;k.steer=steer}
@@ -1029,7 +1029,7 @@ function toggleMute(){const m=AudioK.toggle();$('bMute').textContent=m?'Muted':'
 
 // ---- Online: global leaderboard and live multiplayer through Supabase (off unless the build includes online settings).
 const NET=(()=>{const cfg=window.HKS_ONLINE;let sb=null;try{if(cfg&&cfg.url&&cfg.key&&window.supabase)sb=window.supabase.createClient(cfg.url,cfg.key,{auth:{persistSession:false,autoRefreshToken:false},realtime:{params:{eventsPerSecond:25}}})}catch(e){sb=null}
-  const TRACK='houston-v18'+(REV?'r':''),id=store.get('hks-id')||(()=>{const v='p'+Math.random().toString(36).slice(2,11);store.set('hks-id',v);return v})();
+  const TRACK='houston-v19'+(REV?'r':''),id=store.get('hks-id')||(()=>{const v='p'+Math.random().toString(36).slice(2,11);store.set('hks-id',v);return v})();
   const N={on:!!sb,id,name:store.get('hks-name')||'',room:null,ch:null,members:[],host:false,startAt:0,slots:null,cls:'adult',remote:new Map(),lastSend:0,goSim:0,onChange:null,onStart:null,
     async top(cls){if(!sb)return null;const {data,error}=await sb.from('leaderboard').select('player,name,lap_ms').eq('track',TRACK).eq('kart_class',cls).order('lap_ms',{ascending:true}).limit(10);if(error)throw error;return data},
     async rank(cls,ms){if(!sb)return null;const {count,error}=await sb.from('leaderboard').select('player',{count:'exact',head:true}).eq('track',TRACK).eq('kart_class',cls).lt('lap_ms',ms);if(error)return null;return(count||0)+1},
@@ -1062,7 +1062,7 @@ function onLine(k){const t=simTime;
     if(!k.remote&&k.rec&&k.rec.length/4>=lap*30-3&&k.sec.every(v=>v!=null)&&(TB==null||lap<TB.lap)){const nm=k===player?(NET.name||'You'):k.name;
       TB={lap,t:k.rec.slice(),sec:k.sec.slice(),name:nm,mine:k===player};store.set(TBKEY(),TB);showTB();if(k===player)NET.recPut(kclass,TB);else note('Track record · '+nm+' '+fmt(lap),4)}
     if(k===player){$('last').textContent=fmt(lap);const isBest=k.best==null||lap<k.best;
-      if(isBest){k.best=lap;$('best').textContent=fmt(lap);NET.submit(kclass,lap);if(mode==='practice'){bestRec={lap,t:curRec.slice(),sec:k.sec.slice()};bestSec=k.sec.slice();store.set('hks-ghost-v18'+(REV?'r':'')+'-'+kclass,bestRec)}flash('Best lap',fmt(lap))}
+      if(isBest){k.best=lap;$('best').textContent=fmt(lap);NET.submit(kclass,lap);if(mode==='practice'){bestRec={lap,t:curRec.slice(),sec:k.sec.slice()};bestSec=k.sec.slice();store.set('hks-ghost-v19'+(REV?'r':'')+'-'+kclass,bestRec)}flash('Best lap',fmt(lap))}
       else flash(fmt(lap),'+'+(lap-k.best).toFixed(3))}
     else if(k.best==null||lap<k.best)k.best=lap;
     if(isRace()&&k.lap>=raceLapsN()&&!k.finished){k.finished=true;k.finishT=mode==='online'?t-NET.goSim:t}
@@ -1266,7 +1266,7 @@ $('bQuick').onclick=()=>{if(!NET.name){$('dName').focus();return}$('roomCode').v
 async function refreshLB(){$('lbClass').textContent=kclass==='adult'?'Adult':kclass==='junior'?'Junior':'Drift';const body=$('lbBody'),note=$('lbNote');
   if(!NET.on){body.innerHTML='';note.textContent='The world leaderboard is not set up in this build. Your own best laps are still saved on this device.';return}
   note.textContent='Loading…';try{const rows=await NET.top(kclass);body.innerHTML=(rows||[]).map((r,i)=>'<tr class="'+(r.player===NET.id?'me':'')+'"><td>'+(i+1)+'</td><td>'+String(r.name).replace(/[<>&]/g,'')+'</td><td>'+fmt(r.lap_ms/1000)+'</td></tr>').join('')||'';
-    const s=store.get('hks-ghost-v18'+(REV?'r':'')+'-'+kclass);let mine='';if(s&&s.lap){const rk=await NET.rank(kclass,Math.round(s.lap*1000));if(rk)mine=' Your best '+fmt(s.lap)+' ranks #'+rk+'.'}
+    const s=store.get('hks-ghost-v19'+(REV?'r':'')+'-'+kclass);let mine='';if(s&&s.lap){const rk=await NET.rank(kclass,Math.round(s.lap*1000));if(rk)mine=' Your best '+fmt(s.lap)+' ranks #'+rk+'.'}
     note.textContent=(rows&&rows.length?'Best lap per driver, all players.':'No laps yet: set the first one.')+(NET.name?mine:' Enter a driver name to post your laps.')}catch(e){note.textContent='Could not reach the leaderboard right now.'}}
 function setClass(c){kclass=c;for(const [id,v] of [['kAdult','adult'],['kJunior','junior'],['kDrift','drift']])$(id).setAttribute('aria-pressed',c===v?'true':'false');showMyBest()}
 $('kAdult').onclick=()=>setClass('adult');$('kJunior').onclick=()=>setClass('junior');$('kDrift').onclick=()=>setClass('drift');
@@ -1284,7 +1284,7 @@ pick('gUltra','gFast',GFX.ultra);
 $('gUltra').onclick=()=>{if(!GFX.ultra){store.set('hks-gfx','ultra');location.reload()}};$('gFast').onclick=()=>{if(GFX.ultra){store.set('hks-gfx','fast');location.reload()}};
 {const eng=store.get('hks-engine')||'v10';AudioK.setEngine(eng);const bs=[...document.querySelectorAll('#engOpts .opt')];const mark=k=>bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.eng===k?'true':'false'));mark(eng);
  bs.forEach(b=>b.onclick=()=>{const k=b.dataset.eng;AudioK.setEngine(k);store.set('hks-engine',k);mark(k)})}
-function showMyBest(){const s=store.get('hks-ghost-v18'+(REV?'r':'')+'-'+kclass);$('myBest').textContent=s&&s.lap?fmt(s.lap):'–';refreshLB();netUI()}
+function showMyBest(){const s=store.get('hks-ghost-v19'+(REV?'r':'')+'-'+kclass);$('myBest').textContent=s&&s.lap?fmt(s.lap):'–';refreshLB();netUI()}
 function startSession(){HC.psiF=null;endT=null;raceDone=false;setup();running=true;paused=false;camInit=false;camMode=0;$('bCam').textContent=CAMN[0];$('menu').hidden=true;['timing','pos','dash','map','tools'].forEach(id=>$(id).hidden=false);
   let coarse=false;try{coarse=matchMedia('(pointer:coarse)').matches}catch(e){}$('touch').hidden=!coarse;
   $('lights').hidden=!isRace()||FORM.on;$('lights').querySelectorAll('i').forEach(i=>i.className='');resize();AudioK.start();
