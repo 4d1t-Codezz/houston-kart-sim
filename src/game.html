@@ -168,6 +168,7 @@ details ul{padding-left:18px;margin:8px 0} kbd{font:600 12px var(--mono);backgro
     <div class="grp"><div class="lbl">Race options</div><div class="opts">
       <button class="opt" type="button" id="oRev" aria-pressed="false">Reverse grid<small>Fastest drivers start at the back</small></button>
       <button class="opt" type="button" id="oDir" aria-pressed="false">Reverse layout<small>Drive the track the other way round</small></button>
+      <button class="opt" type="button" id="oStand" aria-pressed="false">Standing start<small>Lights out from the grid · react, don't anticipate</small></button>
       <button class="opt" type="button" id="oNight" aria-pressed="false">Night race<small>Lights down, LED barriers on</small></button>
       <button class="opt" type="button" id="oGhost" aria-pressed="true">Ghost car<small>Show your best lap in practice</small></button>
     </div></div>
@@ -893,7 +894,10 @@ let mode='practice',kclass='adult',running=false,paused=true,aiLevel=+(store.get
 let karts=[],player=null,ghostMesh=null,camMode=0,simTime=0,raceState='idle',countdown=0,raceDone=false;const raceLaps=12;// every session is 12 laps: races, online races and practice
 function makeEntry(kp,color,isAI,skill,name,liv){const k=C.makeKart(kp);k.mesh=kartMesh(color,false,liv?{liv}:{});k.ai=isAI?C.makeAI(skill):null;k.name=name;
   k.lap=0;k.lapStart=null;k.laps=[];k.best=null;k.cp=0;k.prevS=0;k.stuck=0;k.finished=false;k.finishT=0;k.sec=[null,null,null];k.secStart=0;k.pb=[null,null,null];k.hist=null;k.hi=-1;return k}
-const FORM={on:false,t:0,next:0,allParkedT:null,ready:false};let revGrid=!!store.get('hks-revgrid'),endT=null,noteT=0;
+const FORM={on:false,t:0,next:0,allParkedT:null,ready:false};let revGrid=!!store.get('hks-revgrid'),standStart=!!store.get('hks-stand'),endT=null,noteT=0;
+// Standing start: the lights come on one a second, then go out after a random wait. Throttle still down from before the
+// lights went out is a jump start (the kart is held for a moment); a fresh press after lights out shows your reaction time.
+const START={outT:5.6,held:false,goT:null,jumpUntil:0,waiting:false};
 function note(t,sec=0){$('note').textContent=t||'';noteT=sec}
 function placeBox(k,i){const b=PIT.boxes[i%PIT.boxes.length];place(k,{x:b.x,y:b.y,psi:b.psi,i:C.nearest(tr,b.x,b.y)})}
 function slotPath(k,g){const tx=Math.cos(g.psi),ty=Math.sin(g.psi);const pts=[[k.x+Math.cos(k.psi)*1.5,k.y+Math.sin(k.psi)*1.5],[g.x-tx*7,g.y-ty*7],[g.x-tx*3,g.y-ty*3],[g.x,g.y]];
@@ -957,9 +961,12 @@ function setup(){clearKarts();PIT.nb=0;const kp=C.KARTS[kclass];simTime=0;raceDo
   else{const names=['R. Ortiz','J. Nguyen','M. Okafor','S. Patel','D. Fischer'];const slot=3;const lvl=aiLevel/100;
     const ais=names.map((n,i)=>makeEntry(kp,COLORS[1+i],true,lvl,n)).sort((a,b)=>revGrid?a.ai.pace-b.ai.pace:b.ai.pace-a.ai.pace);
     player=makeEntry(tunedKP(),COLORS[0],false,0,NET.name||'You',GARAGE);let a=0;
+    if(standStart){for(let j=0;j<6;j++){const k=j===slot?player:ais[a++];k.gridSlot=j;place(k,GRID[j]);karts.push(k);if(k.ai){k.ai.released=true;k.ai.parked=false;k.ai.formation=false}}
+      raceState='countdown';FORM.on=false;countdown=0;START.outT=5+.4+Math.random()*2.6;bestRec=null;bestSec=[null,null,null]}
+    else{
     for(let j=0;j<6;j++){const k=j===slot?player:ais[a++];k.gridSlot=j;placeBox(k,j);karts.push(k);if(k.ai){k.ai.released=false;k.ai.parked=false}}
     raceState='formation';FORM.on=true;FORM.t=0;FORM.next=0;FORM.allParkedT=null;FORM.ready=false;countdown=0;bestRec=null;bestSec=[null,null,null];
-    const gs=GRID[slot];SLOTMARK.position.set(gs.x,.012,-gs.y);SLOTMARK.rotation.z=gs.psi;SLOTMARK.visible=true;note('Pit lane · leave after the kart ahead, then follow the field round');SLOTMARK.visible=false;}
+    const gs=GRID[slot];SLOTMARK.position.set(gs.x,.012,-gs.y);SLOTMARK.rotation.z=gs.psi;SLOTMARK.visible=true;note('Pit lane · leave after the kart ahead, then follow the field round');SLOTMARK.visible=false;}}
   loadTB();for(const k of karts)k.rec=[];curRec=[];$('last').textContent='–';$('best').textContent=fmt(player.best);$('delta').textContent='–';$('delta').className='';
   SES.best=mode==='practice'?bestSec.slice():[null,null,null];SES.popT=0;$('secPop').hidden=true;$('ivl').hidden=true;
   [...$('sectors').children].forEach(e=>{e.className='';e.querySelector('span').textContent='–';e.querySelector('em').textContent=''})}
@@ -987,7 +994,9 @@ function readInput(dt){const k=player;if(window.__autoP){C.driveAI(k,window.__au
     const av=Math.abs(k.vx),tgt=(lf?1:0)-(rt?1:0),lim0=1-0.5*Math.min(1,av/16),lim=sup?Math.min(lim0,1.25*Math.atan(k.kp.L*C.gripAt(k.kp,av)*C.G/Math.max(av*av,1))/k.kp.steerMax):lim0;
     const rate=tgt===0?KEYS.back:(kSteer!==0&&Math.sign(tgt)!==Math.sign(kSteer)?8:KEYS.turn);kSteer+=C.clamp(tgt*lim-kSteer,-rate*dt,rate*dt);
     thr=kThr;brk=kBrk;steer=kSteer}
-  if(raceState==='countdown'){thr=0;brk=0}
+  if(raceState==='countdown'){START.held=thr>.1;thr=0;brk=0}
+  k.hold=START.goT!==null&&simTime<START.jumpUntil;// jump start: parked on the brakes, never rolling back
+  if(k.hold){thr=0;brk=1}else if(START.goT!==null){if(START.waiting&&thr>.1){START.waiting=false;const r=simTime-START.goT;if(r<2)flash('Reaction',r.toFixed(3)+' s')}}
   k.throttle=thr;k.brake=brk;k.steer=steer}
 function resetPlayer(){if(!player||!running||paused)return;const i=player.hint;place(player,{x:tr.x[i],y:tr.y[i],psi:Math.atan2(tr.ty[i],tr.tx[i]),i});flash('Marshal reset','')}
 
@@ -1165,13 +1174,17 @@ function formation(dt){FORM.t+=dt;const ai=karts.filter(k=>k.ai).sort((a,b)=>a.g
     raceState='go';NET.goSim=simTime;FORM.on=false;SLOTMARK.visible=false;note('');flash('Green flag','race on');
     $('lights').hidden=false;$('lights').querySelectorAll('i').forEach(i=>i.className='green')}
   FORM.leadPrev=sL}
+function lightsOut(){$('lights').querySelectorAll('i').forEach(i=>i.className=mode==='online'?'green':'');START.goT=simTime;
+  if(START.held){START.jumpUntil=simTime+1.5;START.waiting=false;flash('Jump start','held 1.5 s')}else{START.jumpUntil=0;START.waiting=true}
+  // AI drivers react too: the sharper the driver, the quicker off the line
+  for(const k of karts)if(k.ai)k.ai.launchAt=simTime+.17+(1-k.ai.cons)*.25+Math.random()*.1}
 function physics(dt){simTime+=dt;
   if(raceState==='formation')formation(dt);
-  if(raceState==='countdown'){countdown=mode==='online'?5.6-(NET.startAt-Date.now())/1000:countdown+dt;if(countdown>=5.6){raceState='go';NET.goSim=simTime;$('lights').querySelectorAll('i').forEach(i=>i.className='green')}}
+  if(raceState==='countdown'){const out=mode==='online'?5.6:START.outT;countdown=mode==='online'?5.6-(NET.startAt-Date.now())/1000:countdown+dt;if(countdown>=out){raceState='go';NET.goSim=simTime;lightsOut()}}
   const go=raceState==='go';
   const form=raceState==='formation';
   for(const k of karts){if(k.remote)continue;const bz=C.bumpAt(BUMPS,k.x,k.y);k.bumpG=bz.g;k.bumpH=bz.h;k.vLim=PIT.isPit(k.x,k.y)?6:0;
-    if(k.ai){k.hold=false;if(k.ai.parked){k.throttle=0;k.brake=1;k.steer=0;k.hold=true}else if((go||form)&&(go||k.ai.released)){if(k.finished&&!k.ai.formation&&!k.ai.path){k.ai.formation=true}
+    if(k.ai){k.hold=false;if(k.ai.parked){k.throttle=0;k.brake=1;k.steer=0;k.hold=true}else if((go||form)&&(go||k.ai.released)&&!(go&&k.ai.launchAt>simTime)){if(k.finished&&!k.ai.formation&&!k.ai.path){k.ai.formation=true}
         if(k.finished&&k.ai.formation&&!k.ai.path&&!k.ai.pitIn){let d=PIT.entryS-k.s;if(d<-LEN/2)d+=LEN;if(d>3&&d<14){k.ai.path=PIT.inn(PIT.claim());k.ai.pi=0;k.ai.pathV=6;k.ai.pathStop=true;k.ai.pitIn=true}}
         C.driveAI(k,k.ai,tr,line,PROF[kclass],karts,dt)}else{k.throttle=0;k.brake=1;k.steer=0;k.hold=true}}
     // back on the track after the pit lane: find where we are from scratch (the long reverse pit lane loses the trail)
@@ -1326,6 +1339,7 @@ $('oDir').setAttribute('aria-pressed',REV?'true':'false');$('oDir').onclick=()=>
 $('oRev').setAttribute('aria-pressed',revGrid?'true':'false');$('oRev').onclick=()=>{revGrid=!revGrid;store.set('hks-revgrid',revGrid);$('oRev').setAttribute('aria-pressed',revGrid?'true':'false')};
 let GHOSTON=store.get('hks-ghost-on')!==false;$('oGhost').setAttribute('aria-pressed',GHOSTON?'true':'false');$('oGhost').onclick=()=>{GHOSTON=!GHOSTON;store.set('hks-ghost-on',GHOSTON);$('oGhost').setAttribute('aria-pressed',GHOSTON?'true':'false')};
 for(const [id,key] of [['vMaster','master'],['vEngine','engine'],['vFx','fx']]){const el=$(id);el.value=Math.round(VOL[key]*100);el.oninput=()=>{VOL[key]=el.value/100;store.set('hks-vol',VOL);AudioK.setVol()}}
+$('oStand').setAttribute('aria-pressed',standStart?'true':'false');$('oStand').onclick=()=>{standStart=!standStart;store.set('hks-stand',standStart);$('oStand').setAttribute('aria-pressed',standStart?'true':'false')};
 $('oNight').onclick=()=>{NIGHT.set(!NIGHT.on);$('oNight').setAttribute('aria-pressed',NIGHT.on?'true':'false')};
 {const G={gBase:'base',gAcc:'acc',gStyle:'style',gNum:'num',gHelm:'helm',gHelmA:'helmA',gHD:'hd',gSuit:'suit'};for(const [id,key] of Object.entries(G)){const el=$(id);el.value=GARAGE[key];
   el.oninput=el.onchange=()=>{GARAGE[key]=key==='num'?Math.max(1,Math.min(99,parseInt(el.value)||1)):el.value;store.set('hks-garage',GARAGE)}}}
@@ -1337,7 +1351,7 @@ $('gUltra').onclick=()=>{if(!GFX.ultra){store.set('hks-gfx','ultra');location.re
 {const eng=store.get('hks-engine')||'v10';AudioK.setEngine(eng);const bs=[...document.querySelectorAll('#engOpts .opt')];const mark=k=>bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.eng===k?'true':'false'));mark(eng);
  bs.forEach(b=>b.onclick=()=>{const k=b.dataset.eng;AudioK.setEngine(k);store.set('hks-engine',k);mark(k)})}
 function showMyBest(){const s=store.get('hks-ghost-v24'+(REV?'r':'')+'-'+kclass);$('myBest').textContent=s&&s.lap?fmt(s.lap):'–';refreshLB();netUI()}
-function startSession(){TUNE.mark();HC.psiF=null;endT=null;raceDone=false;setup();running=true;paused=false;camInit=false;camMode=0;$('bCam').textContent=CAMN[0];$('menu').hidden=true;['timing','pos','dash','map','tools'].forEach(id=>$(id).hidden=false);
+function startSession(){TUNE.mark();Object.assign(START,{held:false,goT:null,jumpUntil:0,waiting:false});HC.psiF=null;endT=null;raceDone=false;setup();running=true;paused=false;camInit=false;camMode=0;$('bCam').textContent=CAMN[0];$('menu').hidden=true;['timing','pos','dash','map','tools'].forEach(id=>$(id).hidden=false);
   let coarse=false;try{coarse=matchMedia('(pointer:coarse)').matches}catch(e){}$('touch').hidden=!coarse;
   $('lights').hidden=!isRace()||FORM.on;$('lights').querySelectorAll('i').forEach(i=>i.className='');resize();AudioK.start();
   if(mode==='practice')flash('Out lap','Cross the line to start timing');canvas.focus&&canvas.focus()}
