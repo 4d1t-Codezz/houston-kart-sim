@@ -4,8 +4,8 @@
   const G = 9.81;
   const KARTS = {
     adult: { name: 'Adult', mass: 245, Iz: 52, L: 1.05, power: 14900, fMax: 1250, vMax: 15.65, regen: 120,
-      brakeMax: 3300, vRev: 5.5, revForce: 1700, grip: 2.4, gripHi: 3.1, gripV0: 8, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018,
-      muF: 2.25, muR: 2.4, smoothTyres: true, tyreF: [0.075, 0.1], tyreR: [0.07, 0], rearCatch: 1.5, brakeFront: 0.4, hcg: 0.24, loadSens: 0.3, pitchRate: 9 },
+      brakeMax: 3300, vRev: 5.5, revForce: 1700, grip: 1.8, gripHi: 3.2, gripV0: 8, yawResp: 11.5, latGrip: 20, steerMax: 0.62, steerFade: 1000, cda: 0.62, crr: 0.018,
+      muF: 1.8, muR: 1.89, smoothTyres: true, tyreF: [0.09, 0.1], tyreR: [0.07, 0], rearCatch: 1.5, brakeFront: 0.4, hcg: 0.24, loadSens: 0.3, pitchRate: 9 },
     drift: { name: 'Drift', mass: 240, Iz: 50, L: 1.05, power: 12500, fMax: 1150, vMax: 13.4, regen: 200,
       brakeMax: 2050, vRev: 5, revForce: 1600, grip: 1.35, yawResp: 9, latGrip: 13, steerMax: 0.7, steerFade: 1000, cda: 0.62, crr: 0.016, drift: true, muF: 1.5, muR: 1.4 },
     junior: { name: 'Junior', mass: 190, Iz: 40, L: 1.0, power: 4500, fMax: 720, vMax: 8.94, regen: 100,
