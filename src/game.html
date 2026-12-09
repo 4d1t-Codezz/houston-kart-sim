@@ -251,10 +251,11 @@ function main(FIELD){
 const LINE_KP=Object.assign({},KartCore.KARTS.adult,{grip:1.7,gripHi:3.2,gripV0:8,brakeMax:5200});
 const C=KartCore, tr=C.buildTrack(TRACK,{x0:FLOOR.x0,z0:FLOOR.z0,res:FLOOR.res,w:FLOOR.w,h:FLOOR.h,d:FIELD.dT}), line=C.racingLineFast(tr,LINE_KP,{iters:9000,margin:1.1}), N=tr.N, LEN=tr.length;
 tr.cfield={x0:FLOOR.x0,z0:FLOOR.z0,res:FLOOR.res,w:FLOOR.w,h:FLOOR.h,d:FIELD.d}; // collisions: track + pit lane
-// Legend AI (skill over 100): its own racing line, optimised for the kart class it drives (the shared line is built for a
-// reference kart), and corner speeds closer to the grip limit. Not for drift karts, which are quicker on the shared line.
+// Legend AI (skill over 100): its own tighter racing line, optimised for the kart class it drives (the shared line is built
+// for a reference kart), corner speeds up to the grip limit, and sharper throttle and braking. At 120 an Adult kart laps ~27.9,
+// about the real record. Not for drift karts, which are quicker on the shared line.
 const AILINE={};function legendLine(cls,lvl){const e=C.clamp((lvl-1)/.2,0,1);if(e<=0||C.KARTS[cls].drift)return null;
-  const L=AILINE[cls]||(AILINE[cls]=C.racingLineFast(tr,C.KARTS[cls],{iters:9000,margin:1.1}));return{line:L,prof:C.speedProfile(L.x,L.y,C.KARTS[cls],.95+.05*e)}}
+  const L=AILINE[cls]||(AILINE[cls]=C.racingLineFast(tr,C.KARTS[cls],{iters:20000,margin:1}));return{line:L,prof:C.speedProfile(L.x,L.y,C.KARTS[cls],.95+.08*e),sharp:e}}
 const PROF={adult:C.speedProfile(line.x,line.y,C.KARTS.adult),junior:C.speedProfile(line.x,line.y,C.KARTS.junior),drift:C.speedProfile(line.x,line.y,C.KARTS.drift),super:C.speedProfile(line.x,line.y,C.KARTS.super)};
 const $=id=>document.getElementById(id);
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
@@ -964,7 +965,7 @@ function setup(){clearKarts();PIT.nb=0;const kp=C.KARTS[kclass];simTime=0;raceDo
     raceState='countdown';countdown=0;bestRec=null;bestSec=[null,null,null]}
   else{const names=['R. Ortiz','J. Nguyen','M. Okafor','S. Patel','D. Fischer'];const slot=3;const lvl=aiLevel/100;
     const leg=legendLine(kclass,lvl);
-    const ais=names.map((n,i)=>{const k=makeEntry(kp,COLORS[1+i],true,lvl,n);if(leg){k.ai.line=leg.line;k.ai.prof=leg.prof}return k}).sort((a,b)=>revGrid?a.ai.pace-b.ai.pace:b.ai.pace-a.ai.pace);
+    const ais=names.map((n,i)=>{const k=makeEntry(kp,COLORS[1+i],true,lvl,n);if(leg){k.ai.line=leg.line;k.ai.prof=leg.prof;k.ai.sharp=leg.sharp}return k}).sort((a,b)=>revGrid?a.ai.pace-b.ai.pace:b.ai.pace-a.ai.pace);
     player=makeEntry(tunedKP(),COLORS[0],false,0,NET.name||'You',GARAGE);let a=0;
     if(standStart){for(let j=0;j<6;j++){const k=j===slot?player:ais[a++];k.gridSlot=j;place(k,GRID[j]);karts.push(k);if(k.ai){k.ai.released=true;k.ai.parked=false;k.ai.formation=false}}
       raceState='countdown';FORM.on=false;countdown=0;START.outT=5+.4+Math.random()*2.6;bestRec=null;bestSec=[null,null,null]}

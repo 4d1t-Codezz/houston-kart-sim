@@ -542,9 +542,11 @@
     const err = vt - k.vx;
     if (ai.mis && ai.mis.type === 'lock' && spd > 7) { k.throttle = 0; k.brake = 1; return; }
     if ((k.slide || 0) > 0.3) { k.throttle = 0; k.brake = 0; return; }
-    if (err > 0) { k.throttle = clamp(0.35 + err * 0.9, 0, 1); k.brake = 0; }
-    else if (err > -0.5) { k.throttle = 0; k.brake = 0; }
-    else { k.throttle = 0; k.brake = clamp(-err * 0.35, 0, 0.9); }
+    // speed control: Legend drivers (ai.sharp) are on the throttle sooner and harder and brake later and harder
+    const sh = ai.sharp || 0;
+    if (err > 0) { k.throttle = clamp(0.35 + 0.35 * sh + err * (0.9 + 1.6 * sh), 0, 1); k.brake = 0; }
+    else if (err > -0.5 + 0.3 * sh) { k.throttle = 0; k.brake = 0; }
+    else { k.throttle = 0; k.brake = clamp(-err * (0.35 + 0.6 * sh), 0, 0.9 + 0.1 * sh); }
   }
   // Pure pursuit along a polyline {x:[],y:[]} at a capped speed; optionally stop at the end (pit box, grid slot).
   function followPath(k, ai) {
